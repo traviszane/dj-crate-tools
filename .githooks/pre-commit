@@ -1,0 +1,3 @@
+#!/bin/sh
+# Tests must pass before every commit. Enabled by `make setup` (git config core.hooksPath .githooks).
+make test || { echo "Tests failed: commit blocked."; exit 1; }

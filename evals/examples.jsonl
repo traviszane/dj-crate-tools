@@ -1,0 +1,3 @@
+{"prompt": "summarize", "schema": "summary", "inputs": {"items": "- Launch went great, customers love it.\n- Record signups today."}, "expected": {"sentiment": "positive"}}
+{"prompt": "summarize", "schema": "summary", "inputs": {"items": "- Server was down for six hours.\n- Three customers asked for refunds."}, "expected": {"sentiment": "negative"}}
+{"prompt": "summarize", "schema": "summary", "inputs": {"items": "- Team meeting moved to Thursday.\n- Updated the README."}, "expected": {"sentiment": "neutral"}}

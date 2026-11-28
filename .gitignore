@@ -1,0 +1,23 @@
+# Secrets and personal files: never commit
+.env
+.env.*
+!.env.example
+private/*
+!private/README.md
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+
+# Agent-local settings (shared skills in .agents/ are committed)
+.claude/settings.local.json
