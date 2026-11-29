@@ -1,0 +1,27 @@
+# Quality grades for `crate audit`. Grading is conservative on purpose: warm, vinyl-sourced
+# or older masters often roll off early, so only a clear low cutoff is called a transcode.
+#
+# Grades, checked in this order:
+#   "Low bitrate"              lossy file under min_lossy_kbps
+#   "Likely transcode"         cutoff under transcode_below_khz
+#   "Suspect: check manually"  cutoff from transcode_below_khz up to true_above_khz
+#   "True 320"                 lossy, cutoff at or above true_above_khz
+#   "Lossless"                 WAV/AIFF/FLAC/ALAC with cutoff at or above true_above_khz
+# A lossless file with a low cutoff gets the cutoff grade (it was made from a lossy source).
+
+[grades]
+transcode_below_khz = 16.5
+true_above_khz = 19.0
+# 320 kbps CBR files sometimes report 319-320; this leaves a little room.
+min_lossy_kbps = 315
+
+[spectrum]
+# How the cutoff is measured: decode `segment_seconds` from each of several points in the
+# track, average the spectrum, and find the highest frequency still within `drop_db` of the
+# 2-8 kHz reference level (and above `floor_db`). The highest cutoff across segments wins.
+segment_seconds = 10
+segments = [0.25, 0.5, 0.75]
+fft_size = 4096
+drop_db = 50.0
+floor_db = -110.0
+sample_rate = 44100

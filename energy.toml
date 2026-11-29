@@ -1,0 +1,24 @@
+# How the suggested 1-5 star energy rating is chosen (only with `crate tag --vibes`).
+#
+# Gemini reads each track's details and picks a set moment and an energy level, using the
+# descriptions below (they go into the prompt word for word). The rating is then clamped to
+# the range for that set moment, so a "warm-up" track can never come back as 5 stars.
+#
+# Suggested ratings are only ever written to tracks you have not rated yourself.
+
+[levels]
+1 = "Background: ambient, beatless or very low energy; dinner, lounge or opening music."
+2 = "Warm-up: gentle groove, restrained drums, room to build; first hour of a set."
+3 = "Mid-tempo or groove: steady, danceable, not explosive; keeps a floor moving."
+4 = "Peak: driving, big drops or hooks, high energy; prime-time floor filler."
+5 = "Peak crowd-pleaser: anthem, singalong or maximum energy; the moment everyone reacts."
+
+# Allowed star range per set moment: [lowest, highest].
+[moments]
+background = [1, 2]
+warm-up = [1, 2]
+groove = [3, 3]
+build = [3, 4]
+peak-time = [4, 5]
+crowd-pleaser = [4, 5]
+closing = [2, 4]

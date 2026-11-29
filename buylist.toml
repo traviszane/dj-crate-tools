@@ -1,0 +1,15 @@
+# Buy-list rules.
+
+# The "HQ Upgrade List" playlist that `crate playlists` makes, and the `rules` source of
+# `crate buy-list`: tracks you play or love whose copy is not good enough.
+[rules]
+# Grades that count as "not good enough". Prefixes work ("Suspect" = "Suspect: check manually").
+grades = ["Likely transcode", "Suspect", "Low bitrate"]
+played_min = 5      # Rekordbox play count
+rating_min = 4      # Rekordbox stars (your own rating)
+# "any": played_min OR rating_min is enough. "all": both are needed.
+combine = "any"
+
+# What `crate buy-list` uses when you give no --from.
+[default]
+sources = ['rekordbox:"HQ Upgrade List"', "rules"]

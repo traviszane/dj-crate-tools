@@ -1,3 +1,14 @@
-{"prompt": "summarize", "schema": "summary", "inputs": {"items": "- Launch went great, customers love it.\n- Record signups today."}, "expected": {"sentiment": "positive"}}
-{"prompt": "summarize", "schema": "summary", "inputs": {"items": "- Server was down for six hours.\n- Three customers asked for refunds."}, "expected": {"sentiment": "negative"}}
-{"prompt": "summarize", "schema": "summary", "inputs": {"items": "- Team meeting moved to Thursday.\n- Updated the README."}, "expected": {"sentiment": "neutral"}}
+{"a": {"artist": "Kerri Chandler", "title": "Rain (Original Mix)"}, "b": {"artist": "Kerri Chandler", "title": "Rain - Extended Mix"}, "expected": "match"}
+{"a": {"artist": "Kerri Chandler feat. Jerome Sydenham", "title": "Rain"}, "b": {"artist": "Kerri Chandler", "title": "Rain (feat. Jerome Sydenham)"}, "expected": "match"}
+{"a": {"artist": "Kerri Chandler", "title": "Rain"}, "b": {"artist": "Kerri Chandler", "title": "Rain (Atjazz Remix)"}, "expected": "maybe"}
+{"a": {"artist": "Kerri Chandler", "title": "Rain (Atjazz Remix)"}, "b": {"artist": "Kerri Chandler", "title": "Rain (Dennis Ferrer Remix)"}, "expected": "different"}
+{"a": {"artist": "Kerri Chandler", "title": "Rain (Atjazz Remix)"}, "b": {"artist": "Kerri Chandler", "title": "Rain - Atjazz Remix"}, "expected": "match"}
+{"a": {"artist": "Bad Bunny", "title": "Tití Me Preguntó"}, "b": {"artist": "Bad Bunny", "title": "Titi Me Pregunto"}, "expected": "match"}
+{"a": {"artist": "Beyoncé", "title": "CUFF IT"}, "b": {"artist": "Beyonce", "title": "Cuff It (Radio Edit)"}, "expected": "match"}
+{"a": {"artist": "Above & Beyond", "title": "Sun & Moon"}, "b": {"artist": "Above and Beyond", "title": "Sun and Moon (Original Mix)"}, "expected": "match"}
+{"a": {"artist": "Drake", "title": "Passionfruit"}, "b": {"artist": "Drake", "title": "Hotline Bling"}, "expected": "different"}
+{"a": {"artist": "Daft Punk", "title": "One More Time"}, "b": {"artist": "Daft Punk", "title": "One More Time (Remastered 2021)"}, "expected": "match"}
+{"a": {"artist": "Unknown", "title": "Some Tune", "isrc": "GBAYE0601498"}, "b": {"artist": "Other Name", "title": "Different Title", "isrc": "GB-AYE-06-01498"}, "expected": "match"}
+{"a": {"artist": "Fisher", "title": "Losing It"}, "b": {"artist": "FISHER", "title": "Losing It (Extended Mix)"}, "expected": "match"}
+{"a": {"artist": "Fred again.., Brian Eno", "title": "Cmon"}, "b": {"artist": "Fred again..", "title": "Cmon"}, "expected": "match"}
+{"a": {"artist": "Disclosure", "title": "Latch"}, "b": {"artist": "Disclosure", "title": "Help Me Lose My Mind"}, "expected": "different"}

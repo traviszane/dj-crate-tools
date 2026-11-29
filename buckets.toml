@@ -1,0 +1,103 @@
+# Genre buckets. `crate tag` sets each track's main Genre to ONE bucket name below and keeps
+# the detailed subgenres as #hashtags in Comments.
+#
+# How mapping works:
+# - Every genre/style/tag found for a track (Discogs styles and genres, MusicBrainz genres,
+#   Last.fm tags, your existing Genre field) is lowercased and accents are removed.
+# - It is matched against each bucket's `genres` list, exactly. Earlier, more specific
+#   sources count more. The bucket with the most weight wins.
+# - Anything that matches no bucket goes to the "unmapped" list in the review report, so you
+#   can add it here. Tags in `ignore` are dropped silently.
+# - Order matters only for ties: the bucket listed first wins.
+
+[[bucket]]
+name = "House / Dance"
+genres = [
+  "house", "deep house", "tech house", "progressive house", "melodic house & techno",
+  "melodic house and techno", "melodic house", "melodic techno", "techno", "minimal",
+  "minimal / deep tech", "uk garage", "garage", "speed garage", "2-step", "2 step", "bassline",
+  "jackin house", "chicago house", "acid house", "soulful house", "funky house", "disco house",
+  "nu disco", "nu-disco", "disco", "indie dance", "electro house", "big room", "dance",
+  "dance-pop", "edm", "euro house", "afro / tech house", "organic house", "organic house / downtempo",
+  "hard techno", "peak time techno", "trance", "progressive trance", "hard dance", "eurodance",
+  "italo disco", "electronica / house", "piano house", "vocal house", "garage house",
+  "french house", "filter house", "lo-fi house", "breaks", "breakbeat", "electro",
+]
+
+[[bucket]]
+name = "Hip-Hop / R&B"
+genres = [
+  "hip hop", "hip-hop", "rap", "trap", "r&b", "rnb", "rhythm and blues", "contemporary r&b",
+  "alternative r&b", "neo soul", "neo-soul", "soul", "boom bap", "drill", "uk drill",
+  "grime", "gangsta", "conscious", "southern hip hop", "west coast hip hop", "east coast hip hop",
+  "jersey club", "baltimore club", "phonk", "cloud rap", "pop rap", "funk / soul",
+]
+
+[[bucket]]
+name = "Pop / Open Format"
+genres = [
+  "pop", "synth-pop", "synthpop", "electropop", "indie pop", "k-pop", "j-pop", "c-pop",
+  "mandopop", "cantopop", "city pop", "europop", "teen pop", "art pop", "dream pop",
+  "pop rock", "mashup", "open format", "top 40", "party", "anime",
+]
+
+[[bucket]]
+name = "Latin / Afro"
+genres = [
+  "latin", "reggaeton", "dembow", "latin pop", "latin house", "moombahton", "cumbia",
+  "salsa", "bachata", "merengue", "dancehall", "reggae", "afrobeats", "afrobeat", "afro house",
+  "afro tech", "amapiano", "gqom", "kuduro", "baile funk", "funk carioca", "brazilian funk",
+  "bossa nova", "mpb", "samba", "regional mexicano", "corridos", "latin trap", "tropical",
+  "afro-cuban", "soca", "zouk", "kizomba",
+]
+
+[[bucket]]
+name = "Rock / Indie"
+genres = [
+  "rock", "indie", "indie rock", "alternative", "alternative rock", "post-punk", "new wave",
+  "punk", "garage rock", "britpop", "shoegaze", "psychedelic rock", "classic rock", "hard rock",
+  "metal", "grunge", "emo", "pop punk",
+]
+
+[[bucket]]
+name = "Electronic / Bass"
+genres = [
+  "electronic", "drum and bass", "drum n bass", "dnb", "jungle", "dubstep", "bass",
+  "bass house", "uk bass", "future bass", "trap (edm)", "riddim", "breakcore", "footwork",
+  "juke", "idm", "experimental", "glitch", "electronica", "leftfield", "halftime",
+  "hardstyle", "hardcore", "gabber", "jersey club (edm)", "wave", "electro (bass)",
+]
+
+[[bucket]]
+name = "Chill / Downtempo"
+genres = [
+  "downtempo", "chillout", "chill", "ambient", "lo-fi", "lofi", "lo-fi hip hop", "trip hop",
+  "trip-hop", "chillwave", "balearic", "jazz", "acid jazz", "nu jazz", "lounge", "easy listening",
+  "organic downtempo", "new age", "soundtrack", "folk", "singer-songwriter", "acoustic",
+]
+
+[[bucket]]
+name = "Throwbacks / Classics"
+genres = [
+  "oldies", "classic", "classics", "throwback", "70s", "80s", "90s", "00s", "motown",
+  "funk", "boogie", "freestyle", "new jack swing", "golden age hip hop", "classic house",
+  "old school", "old school hip hop", "rock & roll", "rock and roll", "doo wop",
+]
+
+# Tracks in these buckets that were released before `year_before` go to Throwbacks / Classics
+# instead. Set enabled = false to turn this off.
+[throwbacks]
+enabled = true
+bucket = "Throwbacks / Classics"
+year_before = 2000
+from_buckets = ["Pop / Open Format", "Hip-Hop / R&B", "Rock / Indie"]
+
+# Tags that are not genres. Dropped from mapping and from hashtags.
+[ignore]
+tags = [
+  "seen live", "favorites", "favourite", "favorite", "love", "loved", "awesome", "beautiful",
+  "spotify", "my music", "albums i own", "under 2000 listeners", "female vocalists",
+  "male vocalists", "vocal", "instrumental", "remix", "cover", "check out", "good", "best",
+  "electronic music", "music", "dj", "dance music", "beatport", "unknown", "other", "misc",
+  "stage & screen", "non-music", "children's", "brass & military", "folk, world, & country",
+]

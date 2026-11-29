@@ -4,7 +4,7 @@
 
 To add a provider: write providers/<name>.py with a `complete` function,
 register it in PROVIDERS below, and set `provider = "<name>"` in config.toml.
-Adapters raise RateLimitError for retryable errors; app.ai.ask() handles retries.
+Adapters raise RateLimitError for retryable errors; crate.ai.ask() handles retries.
 """
 
 from __future__ import annotations

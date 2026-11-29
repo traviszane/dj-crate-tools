@@ -1,8 +1,9 @@
 PYTHON ?= python3
 VENV   := .venv
 PY     := $(VENV)/bin/python
+CRATE  := $(VENV)/bin/crate
 
-.PHONY: setup test daily mcp eval clean
+.PHONY: setup test mcp eval clean audit tag playlists upgrades buy-list status
 
 setup: ## Create .venv, install the project and dev tools, enable the pre-commit test hook
 	@$(PYTHON) -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else "Python 3.11+ required")'
@@ -10,19 +11,24 @@ setup: ## Create .venv, install the project and dev tools, enable the pre-commit
 	$(PY) -m pip install --quiet --upgrade pip
 	$(PY) -m pip install --quiet -e ".[dev]"
 	@if [ -d .git ]; then git config core.hooksPath .githooks && echo "Pre-commit hook enabled (runs make test)."; fi
-	@[ -f .env ] || echo "Tip: cp .env.example .env and add GEMINI_API_KEY for real AI calls."
+	@[ -f .env ] || echo "Tip: cp .env.example .env and add your keys (see README)."
+	@command -v ffmpeg >/dev/null || echo "Note: ffmpeg not found; crate audit needs it (brew install ffmpeg)."
 
 test: ## Run all tests (offline)
 	$(PY) -m pytest
 
-daily: ## Run the daily job (provider from config.toml or APP_PROVIDER)
-	$(PY) -m app.daily
-
 mcp: ## Start the MCP server on stdio
-	$(PY) -m app.mcp_server
+	$(PY) -m crate.mcp_server
 
-eval: ## Score outputs against evals/examples.jsonl
+eval: ## Score the matcher against evals/examples.jsonl
 	$(PY) evals/run_eval.py
+
+audit:     ; $(CRATE) audit
+tag:       ; $(CRATE) tag
+playlists: ; $(CRATE) playlists
+upgrades:  ; $(CRATE) upgrades
+buy-list:  ; $(CRATE) buy-list
+status:    ; $(CRATE) status
 
 clean:
 	rm -rf $(VENV) .pytest_cache src/*.egg-info

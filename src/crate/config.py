@@ -1,10 +1,11 @@
-"""Load config.toml and .env. Standard library only."""
+"""Load config.toml, the editable settings files (buckets/energy/quality/buylist), the personal
+override private/local.toml, and .env. Standard library only."""
 
 from __future__ import annotations
 
 import os
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -23,10 +24,21 @@ def find_config_file() -> Path:
     return PACKAGE_ROOT / "config.toml"
 
 
+def _merge(base: dict, extra: dict) -> dict:
+    out = dict(base)
+    for key, value in extra.items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = _merge(out[key], value)
+        else:
+            out[key] = value
+    return out
+
+
 @dataclass(frozen=True)
 class Config:
     root: Path
     raw: dict[str, Any]
+    _settings: dict[str, dict] = field(default_factory=dict, compare=False, repr=False)
 
     @property
     def ai(self) -> dict[str, Any]:
@@ -52,9 +64,34 @@ class Config:
     def retry(self) -> dict[str, float]:
         return {"max_retries": 5, "base_delay": 2.0, "max_delay": 60.0, **self.ai.get("retry", {})}
 
+    def section(self, name: str) -> dict[str, Any]:
+        return self.raw.get(name, {})
+
     def path(self, key: str) -> Path:
         """Resolve a [paths] entry relative to the config file's folder."""
         return (self.root / self.raw["paths"][key]).resolve()
+
+    def resolve(self, value: str | Path) -> Path:
+        """Resolve a user path: ~ expanded, relative paths from the config folder."""
+        p = Path(str(value)).expanduser()
+        return p if p.is_absolute() else (self.root / p).resolve()
+
+    def settings(self, name: str) -> dict[str, Any]:
+        """Load one of the editable settings files named in [paths] (buckets, energy, ...)."""
+        if name not in self._settings:
+            file = self.path(name)
+            self._settings[name] = tomllib.loads(file.read_text()) if file.is_file() else {}
+        return self._settings[name]
+
+    def folders(self) -> dict[str, Path]:
+        """The scanned library folders that are set: {"initial": Path, "hq": Path}."""
+        lib = self.section("library")
+        out = {}
+        for name in ("initial", "hq"):
+            value = lib.get(f"{name}_folder", "")
+            if value:
+                out[name] = self.resolve(value)
+        return out
 
 
 def load_env(path: Path) -> None:
@@ -73,5 +110,8 @@ def load_config(path: Path | str | None = None) -> Config:
     file = Path(path).resolve() if path else find_config_file()
     with file.open("rb") as f:
         raw = tomllib.load(f)
+    local = file.parent / raw.get("paths", {}).get("local", "private/local.toml")
+    if local.is_file():
+        raw = _merge(raw, tomllib.loads(local.read_text()))
     load_env(file.parent / ".env")
     return Config(root=file.parent, raw=raw)

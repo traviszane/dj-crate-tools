@@ -1,0 +1,291 @@
+"""Command line: crate <command>. Run `crate --help` or `crate <command> --help`."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+
+from .cache import open_cache
+from .config import load_config
+
+
+def _stamp() -> str:
+    return time.strftime("%Y%m%d-%H%M%S")
+
+
+def _say(*a) -> None:
+    print(*a, flush=True)
+
+
+def _need_ffmpeg_msg() -> str:
+    return ("ffmpeg is not installed, and it is needed to decode MP3/AIFF/FLAC/M4A for the spectral check.\n"
+            "Install it with Homebrew (outside this folder, so only if you agree):  brew install ffmpeg")
+
+
+# --- audit -----------------------------------------------------------------------------------
+
+def cmd_audit(args, config, cache) -> int:
+    import random
+
+    from .quality import FfmpegMissing, audit_paths, folder_files, grade_counts, write_report
+
+    if not config.folders():
+        _say("No folders set. Add initial_folder / hq_folder to private/local.toml (see config.toml).")
+        return 2
+    files = folder_files(config, args.folder)
+    if args.sample and args.sample < len(files):
+        files = sorted(random.Random(args.seed).sample(files, args.sample))
+    _say(f"Auditing {len(files)} files (cached results are reused).")
+    try:
+        results = audit_paths(files, config, cache)
+    except FfmpegMissing:
+        _say(_need_ffmpeg_msg())
+        return 3
+    rows = list(results.values())
+    html, csv_path = write_report(rows, config, _stamp())
+    _say(json.dumps(grade_counts(rows), indent=2))
+    _say(f"Report: {html}\nCSV:    {csv_path}")
+    return 0
+
+
+# --- tag --------------------------------------------------------------------------------------
+
+def cmd_tag(args, config, cache) -> int:
+    from .buckets import Buckets
+    from .http import Http
+    from .library import load_library
+    from .tagger import (apply_plan, backup_rekordbox_export, plan_track, process, results_for, summarize,
+                         write_review)
+    from .vibes import run_vibes
+
+    overwrite = {f.strip() for f in (args.overwrite or "").split(",") if f.strip()}
+    if args.overwrite == "all":
+        from .tagger import OVERWRITABLE
+        overwrite = set(OVERWRITABLE)
+    backup = backup_rekordbox_export(config)
+    if backup:
+        _say(f"Backed up the Rekordbox export to {backup}")
+    tracks = load_library(config, cache, source=args.source)
+    if args.rekordbox_only:
+        tracks = [t for t in tracks if t.in_rekordbox]
+    if not tracks:
+        _say("No tracks found. Put your export at private/rekordbox.xml and/or set your folders in private/local.toml.")
+        return 2
+    from .vibes import queue_order
+
+    ordered = queue_order(tracks)
+    process(ordered, config, cache, Http(config, cache), limit=args.limit, log=_say)
+    results = results_for(tracks, cache)
+    sample = None
+    if args.limit is not None:
+        # Report on the tracks this sample covers (in queue order), not the whole library.
+        sample = [t for t in ordered if t.key in results][: max(args.limit, 0)]
+    if args.vibes:
+        run_vibes(sample or tracks, results, config, cache, limit=args.vibes_limit, log=_say)
+    view = sample or tracks
+    buckets = Buckets(config.settings("buckets"))
+    plans = {}
+    for t in view:
+        if t.key in results:
+            state = cache.get("write_state", t.key, {"written": {}})
+            plans[t.key] = plan_track(t, results[t.key], cache.get("vibes", t.key), state, buckets, overwrite)
+    html, csv_path = write_review(view, results, plans, config, _stamp())
+    s = summarize(view, results, plans)
+    _say(json.dumps(s, indent=2, ensure_ascii=False))
+    wavs = [t for t in view if t.is_wav]
+    if wavs:
+        _say(f"WARNING: {len(wavs)} WAV files. Their tags are unreliable, so crate won't write to them or rely on "
+             "them. They are listed in the review report.")
+    _say(f"Review: {html}\nPlan:   {csv_path}")
+    if args.write:
+        stats = apply_plan(view, plans, config, cache, log=_say)
+        _say(json.dumps(stats, indent=2))
+        _say("Done. In Rekordbox: select the changed tracks, right-click > Reload Tag.")
+    else:
+        _say(f"Dry run: {s['files_to_change']} files would change. Nothing was written. Re-run with --write to apply.")
+    return 0
+
+
+def cmd_restore(args, config, cache) -> int:
+    from .tagio import restore_tags
+
+    paths = [Path(p) for p in args.paths]
+    if args.all:
+        index = config.path("backups") / "tags" / "index.jsonl"
+        paths = sorted({Path(json.loads(l)["path"]) for l in index.read_text().splitlines()}) if index.is_file() else []
+    for p in paths:
+        src = restore_tags(p, config.path("backups"), args.which)
+        _say(f"Restored {p.name} from {src.name}")
+    return 0
+
+
+# --- playlists ------------------------------------------------------------------------------
+
+def cmd_playlists(args, config, cache) -> int:
+    from .buylist import rules_from
+    from .library import load_library
+    from .playlists import build_groups, write_playlists_xml
+    from .quality import cached_result
+    from .tagger import final_origin, results_for
+
+    tracks = load_library(config, cache, source=args.source)
+    results = results_for(tracks, cache)
+    rules = rules_from(config)
+    info, upgrade_keys = {}, set()
+    for t in tracks:
+        r = results.get(t.key)
+        vibe = cache.get("vibes", t.key)
+        if r:
+            info[t.key] = {"bucket": r.get("bucket"), "status": r["status"], "unmapped": r.get("unmapped", []),
+                           "origin": final_origin(r, vibe).to_dict(), "energy": (vibe or {}).get("energy")}
+        a = cached_result(cache, t.path) if t.path else None
+        if a and a["grade"] in rules.grades and rules.wants(t) and t.in_rekordbox:
+            upgrade_keys.add(t.key)
+    groups = build_groups(tracks, info, config, upgrade_keys)
+    out = config.path("output") / f"crate-playlists-{_stamp()}.xml"
+    root = config.section("playlists").get("root_folder", "crate")
+    counts = write_playlists_xml(tracks, groups, out, root)
+    _say(json.dumps(counts, indent=2, ensure_ascii=False))
+    _say(f"Playlists XML: {out}\nImport PLAYLISTS ONLY (see README: 'Import the playlists'). "
+         "Never import the whole collection from this file.")
+    return 0
+
+
+# --- upgrades -------------------------------------------------------------------------------
+
+def cmd_upgrades(args, config, cache) -> int:
+    from .library import load_library
+    from .upgrades import mark_seen, match_upgrades, write_checklist
+
+    tracks = load_library(config, cache)
+    rows = match_upgrades(tracks, config, cache)
+    html, csv_path = write_checklist(rows, config, _stamp())
+    mark_seen(rows, cache)
+    _say(f"{len(rows)} HQ files, {sum(r['new'] for r in rows)} new. Checklist: {html}\nCSV: {csv_path}")
+    return 0
+
+
+# --- buy list --------------------------------------------------------------------------------
+
+def cmd_buy(args, config, cache) -> int:
+    from .buylist import build, default_sources, rules_from, write_outputs
+    from .quality import FfmpegMissing
+    from .spotify import NotLoggedIn, NotOwnedPlaylist, SpotifyApi, SpotifyError
+
+    rules = rules_from(config, args.played_min, args.rating_min, args.grade)
+    sources = args.sources or default_sources(config)
+    try:
+        result = build(sources, config, cache, rules, SpotifyApi(config), audit=not args.no_audit, log=_say)
+    except FfmpegMissing:
+        _say(_need_ffmpeg_msg())
+        return 3
+    except NotOwnedPlaylist as exc:
+        _say(str(exc))
+        return 4
+    except (NotLoggedIn, SpotifyError) as exc:
+        _say(str(exc))
+        return 5
+    html, csv_path = write_outputs(result, config, _stamp())
+    _say(json.dumps({"counts": result["counts"], "owned_grades": result["owned_grades"],
+                     "notes": result["notes"]}, indent=2))
+    _say(f"Buy list: {html}\nCSV:      {csv_path}")
+    if args.open:
+        import subprocess
+
+        subprocess.run(["open", str(html)], check=False)
+    return 0
+
+
+def cmd_spotify_login(args, config, cache) -> int:
+    from .spotify import login
+
+    login(config)
+    return 0
+
+
+def cmd_status(args, config, cache) -> int:
+    from .vibes import Usage
+
+    u = Usage(cache, config.section("vibes").get("daily_request_cap", 50))
+    _say(json.dumps({
+        "folders": {k: str(v) for k, v in config.folders().items()},
+        "rekordbox_source": config.section("library").get("source"),
+        "tracks_tagged": cache.count("tag_state"),
+        "tracks_with_vibes": cache.count("vibes"),
+        "files_audited": cache.count("audit"),
+        "gemini_requests_today": f"{u.used}/{u.cap}",
+        "keys_present": {k: bool(__import__("os").environ.get(k)) for k in
+                         ("GEMINI_API_KEY", "DISCOGS_TOKEN", "LASTFM_API_KEY", "SPOTIFY_CLIENT_ID", "SPOTIFY_CLIENT_SECRET")},
+    }, indent=2))
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="crate", description="Organize, quality-check and grow a DJ library.")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    a = sub.add_parser("audit", help="Spectral quality audit of both folders")
+    a.add_argument("--sample", type=int, help="Only check a random sample of N files")
+    a.add_argument("--seed", type=int, default=1, help="Random seed for --sample")
+    a.add_argument("--folder", choices=["both", "initial", "hq"], default="both")
+    a.set_defaults(fn=cmd_audit)
+
+    t = sub.add_parser("tag", help="Look up metadata, buckets, origin/language; plan or write tags")
+    t.add_argument("--limit", type=int, help="Only look up N new/changed tracks this run (samples, overnight chunks)")
+    t.add_argument("--vibes", action="store_true", help="Add Gemini vibes + energy (daily cap applies)")
+    t.add_argument("--vibes-limit", type=int, help="Send at most N tracks to Gemini this run")
+    t.add_argument("--write", action="store_true", help="Write tags into the audio files (after backing them up)")
+    t.add_argument("--overwrite", help="Replace your own values for these fields: genre,label,year,rating,isrc or 'all'")
+    t.add_argument("--source", choices=["xml", "db"], help="Rekordbox source (default from config.toml)")
+    t.add_argument("--rekordbox-only", action="store_true", help="Skip folder files not in Rekordbox")
+    t.set_defaults(fn=cmd_tag)
+
+    r = sub.add_parser("restore-tags", help="Put back the tags backed up before a --write")
+    r.add_argument("paths", nargs="*")
+    r.add_argument("--all", action="store_true", help="Every file that has a backup")
+    r.add_argument("--which", choices=["original", "latest"], default="original")
+    r.set_defaults(fn=cmd_restore)
+
+    pl = sub.add_parser("playlists", help="Write a playlists-only Rekordbox XML")
+    pl.add_argument("--source", choices=["xml", "db"])
+    pl.set_defaults(fn=cmd_playlists)
+
+    u = sub.add_parser("upgrades", help="Swap checklist for new files in the HQ folder")
+    u.set_defaults(fn=cmd_upgrades)
+
+    b = sub.add_parser("buy-list", help="Build a buy list from Rekordbox, rules, Spotify or CSV")
+    b.add_argument("--from", dest="sources", action="append",
+                   help='rekordbox:"Playlist", rules, spotify:<url>, csv:<file> (repeatable)')
+    b.add_argument("--played-min", type=int)
+    b.add_argument("--rating-min", type=int)
+    b.add_argument("--grade", help='e.g. "Likely transcode,Suspect,Low bitrate"')
+    b.add_argument("--no-audit", action="store_true", help="Use cached grades only")
+    b.add_argument("--open", action="store_true", help="Open the HTML buy list when done")
+    b.set_defaults(fn=cmd_buy)
+
+    s = sub.add_parser("spotify-login", help="Log in to Spotify once (opens your browser)")
+    s.set_defaults(fn=cmd_spotify_login)
+
+    st = sub.add_parser("status", help="What is cached, today's Gemini usage, which keys are set (not their values)")
+    st.set_defaults(fn=cmd_status)
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    config = load_config()
+    cache = open_cache(config)
+    try:
+        return args.fn(args, config, cache) or 0
+    except KeyboardInterrupt:
+        _say("\nStopped. Progress is saved; run the same command again to continue.")
+        return 130
+    finally:
+        cache.close()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

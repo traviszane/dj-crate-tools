@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "vibes",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["tracks"],
+  "properties": {
+    "tracks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "vibes", "set_moment", "energy", "country", "language"],
+        "properties": {
+          "id": {"type": "string"},
+          "vibes": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 5,
+            "items": {"type": "string", "minLength": 1, "maxLength": 40}
+          },
+          "set_moment": {
+            "type": "string",
+            "enum": ["background", "warm-up", "groove", "build", "peak-time", "crowd-pleaser", "closing"]
+          },
+          "energy": {"type": "integer", "minimum": 1, "maximum": 5},
+          "country": {"type": "string", "maxLength": 2},
+          "language": {"type": "string", "maxLength": 3}
+        }
+      }
+    }
+  }
+}

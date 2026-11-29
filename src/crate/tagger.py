@@ -1,0 +1,322 @@
+"""`crate tag`: look up metadata, map genres to buckets, work out origin and language, optionally
+add vibes, then plan (and with --write, apply) tag changes in the audio files.
+
+- Incremental and resumable: each track's result is saved as soon as it is done, keyed by a
+  fingerprint of its identity (artist, title, mix, remixer, ISRC, path). Unchanged tracks are
+  skipped next time; a stopped run picks up where it was.
+- Never writes to the Rekordbox database. Writes only to audio files, only with --write, after
+  backing up each file's tags. Fields you filled in are kept unless --overwrite names them.
+"""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import re
+import shutil
+import time
+from pathlib import Path
+
+from .buckets import Buckets, collect_tags, hashtag
+from .cache import Cache
+from .library import Track
+from .origin import Origin, apply_ai, combine, gather_clues
+from .sources import discogs, lastfm, musicbrainz
+
+OVERWRITABLE = {"genre", "label", "year", "rating", "isrc"}
+_HASHTAG = re.compile(r"(?<!\S)#[\w\-]+")
+
+
+def fingerprint(t: Track) -> str:
+    raw = "|".join([t.artist, t.title, t.mix, t.remixer, t.isrc, t.path])
+    return hashlib.sha1(raw.encode()).hexdigest()
+
+
+def pending(tracks: list[Track], cache: Cache) -> list[Track]:
+    out = []
+    for t in tracks:
+        hit = cache.get("tag_state", t.key)
+        if not hit or hit.get("fp") != fingerprint(t) or hit.get("result", {}).get("errors"):
+            out.append(t)
+    return out
+
+
+# --- per-track analysis --------------------------------------------------------------------
+
+def lookup(t: Track, http) -> tuple[dict, list[str]]:
+    found, errors = {}, []
+    for name, fn, args in (
+        ("musicbrainz", musicbrainz, (t.artist, t.title, t.mix, t.isrc)),
+        ("discogs", discogs, (t.artist, t.title, t.mix)),
+        ("lastfm", lastfm, (t.artist, t.title, t.mix)),
+    ):
+        try:
+            found[name] = fn(http, *args)
+        except Exception as exc:  # noqa: BLE001 - one source failing must not stop the run
+            errors.append(f"{name}: {type(exc).__name__}: {str(exc)[:150]}")
+    return found, errors
+
+
+def analyze(t: Track, found: dict, config, buckets: Buckets, errors: list[str] | None = None) -> dict:
+    m = config.section("matching")
+    hi, lo = float(m.get("match_threshold", 0.85)), float(m.get("review_threshold", 0.6))
+    scores = {k: (v or {}).get("score", 0.0) for k, v in found.items()}
+    confidence = max(scores.values(), default=0.0)
+    status = "matched" if confidence >= hi else "needs_review" if confidence >= lo else "not_found"
+    trusted = {k: v for k, v in found.items() if v and v.get("score", 0) >= hi}
+
+    mb, dg = trusted.get("musicbrainz") or {}, trusted.get("discogs") or {}
+    year = mb.get("year") or dg.get("year") or 0
+    label = (dg.get("labels") or [""])[0]
+    isrc = t.isrc or (mb.get("isrcs")[0] if len(mb.get("isrcs") or []) == 1 else "")
+
+    b = buckets.classify(collect_tags(trusted, t.genre), year or t.year)
+    max_tags = int(config.section("lookups").get("max_genre_tags", 6))
+    genre_names = [g for g in b.mapped + b.unmapped if not buckets.is_bucket(g)]
+    genre_tags = []
+    for g in genre_names:
+        h = hashtag(g)
+        if h and h not in genre_tags:
+            genre_tags.append(h)
+    origin = combine(gather_clues(trusted, t.artist, t.title, isrc))
+    return {
+        "status": status,
+        "confidence": round(confidence, 3),
+        "scores": scores,
+        "candidates": {k: {x: (v or {}).get(x) for x in ("artist", "title", "url", "score")}
+                       for k, v in found.items() if v},
+        "year": year,
+        "label": label,
+        "isrc": isrc,
+        "bucket": b.bucket,
+        "bucket_weights": b.weights,
+        "unmapped": b.unmapped,
+        "genre_tags": genre_tags[:max_tags],
+        "origin": origin.to_dict(),
+        "errors": errors or [],
+        "time": time.strftime("%Y-%m-%d %H:%M"),
+    }
+
+
+def process(tracks: list[Track], config, cache: Cache, http, limit: int | None = None,
+            log=print) -> dict[str, dict]:
+    """Look up and analyze pending tracks; saves each result as it goes. Returns new results."""
+    from .progress import progress
+
+    buckets = Buckets(config.settings("buckets"))
+    todo = pending(tracks, cache)
+    if limit is not None:
+        todo = todo[:limit]
+    log(f"{len(tracks)} tracks, {len(todo)} new or changed to look up"
+        + (f" (limited to {limit})" if limit is not None else "") + ".")
+    done = {}
+    for t in progress(todo, label="tag"):
+        found, errors = lookup(t, http)
+        result = analyze(t, found, config, buckets, errors)
+        cache.set("tag_state", t.key, {"fp": fingerprint(t), "result": result})
+        done[t.key] = result
+    return done
+
+
+def results_for(tracks: list[Track], cache: Cache) -> dict[str, dict]:
+    out = {}
+    for t in tracks:
+        hit = cache.get("tag_state", t.key)
+        if hit and hit.get("fp") == fingerprint(t):
+            out[t.key] = hit["result"]
+    return out
+
+
+def final_origin(result: dict, vibe: dict | None) -> Origin:
+    o = Origin(**result["origin"])
+    if vibe and o.needs_ai and (vibe.get("country") or vibe.get("language")):
+        o = apply_ai(o, vibe.get("country", ""), vibe.get("language", ""))
+    return o
+
+
+# --- planning the write ---------------------------------------------------------------------
+
+def merge_comments(existing: str, ours_before: list[str], ours_now: list[str]) -> str:
+    """Keep every word of the user's comment; replace only hashtags this tool wrote before."""
+    text = existing or ""
+    for tag in ours_before:
+        text = re.sub(rf"(?<!\S){re.escape(tag)}(?!\S)", " ", text)
+    text = re.sub(r"\s{2,}", " ", text).strip()
+    present = set(_HASHTAG.findall(text))
+    add = [t for t in ours_now if t not in present]
+    return (text + " " + " ".join(add)).strip() if add else text
+
+
+def plan_track(t: Track, result: dict, vibe: dict | None, state: dict, buckets: Buckets,
+               overwrite: set[str]) -> dict:
+    """Return {"set": {field: value}, "kept": {field: (yours, ours)}, "tags": [...]}."""
+    prev = state.get("written", {})
+    origin = final_origin(result, vibe)
+    tags = list(result.get("genre_tags", [])) + origin.hashtags()
+    if vibe:
+        tags += [hashtag(v) for v in vibe.get("vibes", []) if hashtag(v)]
+    tags = list(dict.fromkeys(tags))
+    plan: dict = {"set": {}, "kept": {}, "tags": tags, "origin": origin.to_dict()}
+
+    def propose(field: str, current, value, user_value_ok) -> None:
+        if value in (None, "", 0) or current == value:
+            return
+        mine = current in (None, "", 0) or current == prev.get(field) or user_value_ok
+        if mine or field in overwrite:
+            plan["set"][field] = value
+        else:
+            plan["kept"][field] = (current, value)
+
+    if result["status"] == "matched" or result.get("bucket"):
+        propose("genre", t.genre, result.get("bucket"), buckets.is_bucket(t.genre))
+    if result["status"] == "matched":
+        propose("label", t.label, result.get("label"), False)
+        propose("year", t.year, result.get("year"), False)
+        propose("isrc", t.isrc, result.get("isrc"), False)
+    if vibe and vibe.get("energy"):
+        # Ratings: only for tracks you have not rated (or that only carry our own suggestion).
+        if not t.rating or t.rating == prev.get("rating") or "rating" in overwrite:
+            if t.rating != vibe["energy"]:
+                plan["set"]["rating"] = vibe["energy"]
+        else:
+            plan["kept"]["rating"] = (t.rating, vibe["energy"])
+    new_comments = merge_comments(t.comments, prev.get("tags", []), tags)
+    if new_comments != (t.comments or ""):
+        plan["set"]["comments"] = new_comments
+    return plan
+
+
+def backup_rekordbox_export(config) -> Path | None:
+    xml = config.resolve(config.section("library").get("rekordbox_xml", "private/rekordbox.xml"))
+    if not xml.is_file():
+        return None
+    dest = config.path("backups") / f"rekordbox-{time.strftime('%Y%m%d-%H%M%S')}.xml"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(xml, dest)
+    return dest
+
+
+def apply_plan(tracks: list[Track], plans: dict[str, dict], config, cache: Cache, log=print) -> dict:
+    """Back up each file's tags, then write. WAV and missing files are skipped."""
+    from .progress import progress
+    from .tagio import WRITABLE, backup_tags, kind_of, write_tags
+
+    backups = config.path("backups")
+    stats = {"written": 0, "skipped_wav": 0, "missing": 0, "unsupported": 0, "errors": []}
+    todo = [t for t in tracks if plans.get(t.key, {}).get("set")]
+    for t in progress(todo, label="write"):
+        path = Path(t.path)
+        if t.is_wav or kind_of(path) == "wav":
+            stats["skipped_wav"] += 1
+            continue
+        if not path.is_file():
+            stats["missing"] += 1
+            continue
+        if kind_of(path) not in WRITABLE:
+            stats["unsupported"] += 1
+            continue
+        plan = plans[t.key]
+        try:
+            backup_tags(path, backups)
+            write_tags(path, plan["set"])
+        except Exception as exc:  # noqa: BLE001
+            stats["errors"].append(f"{path.name}: {exc}")
+            continue
+        state = cache.get("write_state", t.key, {"written": {}})
+        written = dict(state.get("written", {}))
+        written.update({k: v for k, v in plan["set"].items() if k != "comments"})
+        written["tags"] = plan["tags"]
+        cache.set("write_state", t.key, {"written": written, "time": time.strftime("%Y-%m-%d %H:%M")})
+        stats["written"] += 1
+    return stats
+
+
+# --- reporting ----------------------------------------------------------------------------
+
+def write_review(tracks: list[Track], results: dict, plans: dict, config, stamp: str) -> tuple[Path, Path]:
+    from .report import esc, html_page, table
+
+    out = config.path("output")
+    out.mkdir(parents=True, exist_ok=True)
+    by_status: dict[str, list] = {"matched": [], "needs_review": [], "not_found": []}
+    unmapped: dict[str, int] = {}
+    for t in tracks:
+        r = results.get(t.key)
+        if not r:
+            continue
+        by_status[r["status"]].append((t, r))
+        for u in r.get("unmapped", []):
+            unmapped[u] = unmapped.get(u, 0) + 1
+    wavs = [t for t in tracks if t.is_wav]
+
+    def rows(items):
+        out_rows = []
+        for t, r in items:
+            p = plans.get(t.key, {})
+            o = p.get("origin") or r.get("origin", {})
+            links = " ".join(f'<a href="{esc(c["url"])}">{esc(k)} {c.get("score", 0):.2f}</a>'
+                             for k, c in r.get("candidates", {}).items() if c.get("url"))
+            out_rows.append([esc(t.artist), esc(t.title), esc(t.mix), f"{r['confidence']:.2f}", esc(r.get("bucket", "")),
+                             esc(" ".join(p.get("tags", r.get("genre_tags", [])))),
+                             esc(f"{o.get('country', '')} {o.get('language', '')} ({o.get('confidence', '')})"),
+                             links, esc("; ".join(f"{k}={v}" for k, v in p.get("set", {}).items() if k != "comments")),
+                             esc("; ".join(f"{k}: yours {a!r}, suggested {b!r}" for k, (a, b) in p.get("kept", {}).items())),
+                             esc(t.path)])
+        return out_rows
+
+    headers = ["Artist", "Title", "Mix", "Conf.", "Bucket", "Hashtags", "Origin", "Sources", "Will set",
+               "Kept (yours)", "Path"]
+    raw = set(range(len(headers) - 1))
+    body = "<div class=stats>" + "".join(
+        f"<div class=stat><b>{len(v)}</b><span>{k.replace('_', ' ')}</span></div>" for k, v in by_status.items()
+    ) + f"<div class=stat><b>{len(unmapped)}</b><span>unmapped genres</span></div>" + \
+        f"<div class=stat><b>{len(wavs)}</b><span>WAV files</span></div></div>"
+    body += "<h2>Unmapped genres</h2><p>Add these to a bucket in buckets.toml, or to [ignore].</p>"
+    body += table(["Genre / tag", "Tracks"], [[k, v] for k, v in sorted(unmapped.items(), key=lambda kv: -kv[1])])
+    for key, title in (("needs_review", "Needs review (low confidence)"), ("not_found", "Not found"),
+                       ("matched", "Matched")):
+        body += f"<h2>{title} ({len(by_status[key])})</h2>" + table(headers, rows(by_status[key]), raw_cols=raw)
+    body += ("<h2>WAV files</h2><p>WAV tag support is unreliable, so crate does not write tags to "
+             "these files or rely on their tags. Edit them inside Rekordbox, or convert to AIFF.</p>")
+    body += table(["Artist", "Title", "Path"], [[t.artist, t.title, t.path] for t in wavs])
+    html_path = out / f"tag-review-{stamp}.html"
+    html_path.write_text(html_page("Library tagger review", body))
+
+    csv_path = out / f"tag-plan-{stamp}.csv"
+    with csv_path.open("w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["key", "artist", "title", "status", "confidence", "bucket", "country", "language",
+                    "origin_confidence", "set_fields", "new_comments", "kept", "path"])
+        for t in tracks:
+            r, p = results.get(t.key), plans.get(t.key, {})
+            if not r:
+                continue
+            o = p.get("origin") or r["origin"]
+            w.writerow([t.key, t.artist, t.title, r["status"], r["confidence"], r.get("bucket", ""),
+                        o.get("country", ""), o.get("language", ""), o.get("confidence", ""),
+                        ";".join(f"{k}={v}" for k, v in p.get("set", {}).items() if k != "comments"),
+                        p.get("set", {}).get("comments", ""),
+                        ";".join(p.get("kept", {}).keys()), t.path])
+    return html_path, csv_path
+
+
+def summarize(tracks: list[Track], results: dict, plans: dict) -> dict:
+    s: dict = {"tracks": len(tracks), "processed": 0, "matched": 0, "needs_review": 0, "not_found": 0,
+               "with_country": 0, "with_language": 0, "origin_high": 0, "origin_medium": 0, "origin_low": 0,
+               "with_bucket": 0, "unmapped": {}, "wav": sum(1 for t in tracks if t.is_wav),
+               "files_to_change": sum(1 for p in plans.values() if p.get("set"))}
+    for t in tracks:
+        r = results.get(t.key)
+        if not r:
+            continue
+        s["processed"] += 1
+        s[r["status"]] += 1
+        o = plans.get(t.key, {}).get("origin") or r["origin"]
+        s["with_country"] += bool(o.get("country"))
+        s["with_language"] += bool(o.get("language"))
+        s[f"origin_{o.get('confidence', 'low')}"] += 1
+        s["with_bucket"] += bool(r.get("bucket"))
+        for u in r.get("unmapped", []):
+            s["unmapped"][u] = s["unmapped"].get(u, 0) + 1
+    s["unmapped"] = dict(sorted(s["unmapped"].items(), key=lambda kv: -kv[1])[:25])
+    return s

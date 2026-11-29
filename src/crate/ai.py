@@ -3,7 +3,7 @@
     ask("summarize", {"items": "..."}, "summary")  -> dict validated against schemas/summary.json
     ask("summarize", {"items": "..."})             -> str
 
-Run from the command line:  python -m app.ai <prompt_name> '<json inputs>' [schema_name]
+Run from the command line:  python -m crate.ai <prompt_name> '<json inputs>' [schema_name]
 """
 
 from __future__ import annotations
@@ -23,16 +23,21 @@ _PLACEHOLDER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
 _sleep = time.sleep  # replaced in tests
 
 
-def ask(prompt_name: str, inputs: dict, schema_name: str | None = None) -> dict | str:
+def ask(prompt_name: str, inputs: dict, schema_name: str | None = None, on_attempt=None) -> dict | str:
+    """on_attempt: optional callable run before every provider request (retries included);
+    it may raise to stop, which is how daily request caps are enforced."""
     config = load_config()
     prompt = _fill(_read(config.path("prompts") / f"{prompt_name}.md"), inputs)
     schema = (
         json.loads(_read(config.path("schemas") / f"{schema_name}.json")) if schema_name else None
     )
     adapter = get_provider(config.provider)
-    text = _with_retries(
-        lambda: adapter(prompt, config=config, prompt_name=prompt_name, schema=schema), config
-    )
+    def call() -> str:
+        if on_attempt is not None:
+            on_attempt()
+        return adapter(prompt, config=config, prompt_name=prompt_name, schema=schema)
+
+    text = _with_retries(call, config)
     if schema is None:
         return text
     data = json.loads(_strip_fences(text))
@@ -82,6 +87,6 @@ def _strip_fences(text: str) -> str:
 
 if __name__ == "__main__":
     if len(sys.argv) < 3:
-        sys.exit("usage: python -m app.ai <prompt_name> '<json inputs>' [schema_name]")
+        sys.exit("usage: python -m crate.ai <prompt_name> '<json inputs>' [schema_name]")
     result = ask(sys.argv[1], json.loads(sys.argv[2]), sys.argv[3] if len(sys.argv) > 3 else None)
     print(json.dumps(result, indent=2) if isinstance(result, dict) else result)

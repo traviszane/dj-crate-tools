@@ -1,5 +1,12 @@
 # Project configuration. Code reads this; never hard-code models or paths.
 # Paths are relative to this file's folder.
+#
+# Personal settings (your folder paths) go in private/local.toml, which is gitignored and
+# overrides anything here. Example private/local.toml:
+#
+#   [library]
+#   initial_folder = "/Users/you/Music/DJ Library - Initial"
+#   hq_folder = "/Users/you/Music/DJ Library - HQ Purchased"
 
 [ai]
 # "fake" returns canned responses (offline, free, used by tests).
@@ -9,18 +16,76 @@ provider = "fake"
 # Gemini free tier. Checked 2026-11-28 at https://ai.google.dev/gemini-api/docs/models
 model = "gemini-3.5-flash-lite"
 temperature = 0.2
-batch_size = 10
+batch_size = 50
 
 [ai.retry]
-max_retries = 5        # extra attempts after the first, on rate limits only
+max_retries = 3        # extra attempts after the first, on rate limits only (each one counts toward the cap)
 base_delay = 2.0       # seconds; doubles each retry
 max_delay = 60.0
+
+[vibes]
+# Hard cap on Gemini requests per calendar day (local time) for this tool, retries included.
+# All of the owner's projects share one free allowance, so keep this low.
+daily_request_cap = 50
+# Tracks per Gemini request.
+batch_size = 50
+
+[library]
+# Where to read Rekordbox from: "xml" (an export in private/) or "db" (the master database,
+# opened read-only from a copy; never written).
+source = "xml"
+rekordbox_xml = "private/rekordbox.xml"
+# Empty = the default Rekordbox location on this Mac (only used when source = "db").
+rekordbox_db = ""
+# Flat folders that are scanned but never reorganized, moved or renamed. Set these in
+# private/local.toml.
+initial_folder = ""
+hq_folder = ""
+audio_extensions = [".mp3", ".wav", ".aif", ".aiff", ".flac", ".m4a", ".mp4", ".aac", ".ogg", ".alac"]
+
+[matching]
+# Confidence 0-1. At or above match_threshold = a match. Between the two = "needs review" /
+# "maybe own". Below review_threshold = not found / missing.
+match_threshold = 0.85
+review_threshold = 0.60
+
+[lookups]
+# MusicBrainz requires a meaningful User-Agent with contact info and at most 1 request/second.
+user_agent = "dj-crate-tools/0.1 ( https://github.com/traviszane/dj-crate-tools )"
+musicbrainz_interval = 1.1   # seconds between requests
+discogs_interval = 1.1       # Discogs allows 60/minute with a personal token
+lastfm_interval = 0.25
+timeout = 20.0
+# Max genre/style hashtags written per track (origin, language and vibe tags are extra).
+max_genre_tags = 6
+
+[playlists]
+# Country and language playlists need at least this many tracks; smaller groups go into
+# "Other Countries" / "Other Languages". Every track still gets its #from-* / #lang-* tags.
+min_group_size = 8
+root_folder = "crate"
+
+[stores]
+# Qobuz search pages are per region and language.
+qobuz_region = "us-en"
+
+[spotify]
+# Must exactly match a Redirect URI on your Spotify app. Spotify allows http only for
+# loopback IPs, and does not allow "localhost".
+redirect_uri = "http://127.0.0.1:8888/callback"
+scopes = "playlist-read-private playlist-read-collaborative"
 
 [paths]
 prompts = "prompts"
 schemas = "schemas"
 fake_responses = "prompts/fake"
-data = "data"
-input = "data/input/items.jsonl"
-output = "data/output"
+private = "private"
+cache = "private/cache"
+output = "private/output"
+backups = "private/backups"
 evals = "evals/examples.jsonl"
+buckets = "buckets.toml"
+energy = "energy.toml"
+quality = "quality.toml"
+buylist = "buylist.toml"
+local = "private/local.toml"

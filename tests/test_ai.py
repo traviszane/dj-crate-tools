@@ -3,8 +3,8 @@ import json
 import jsonschema
 import pytest
 
-from app import ai
-from app.providers import PROVIDERS, RateLimitError
+from crate import ai
+from crate.providers import PROVIDERS, RateLimitError
 
 from conftest import write_config
 
@@ -37,9 +37,8 @@ def test_fake_provider_text(project):
 
 
 def test_fake_provider_json_validated(project):
-    result = ai.ask("summarize", {"items": "- one"}, "summary")
-    assert result["sentiment"] == "neutral"
-    assert isinstance(result["topics"], list)
+    result = ai.ask("vibes", {"tracks": "[]", "energy_scale": "1 = low"}, "vibes")
+    assert isinstance(result["tracks"], list)
 
 
 def test_unknown_provider(project, monkeypatch):
@@ -59,35 +58,48 @@ def reply(monkeypatch):
     return box
 
 
+VIBE = {"id": "x", "vibes": ["a", "b", "c"], "set_moment": "groove", "energy": 3, "country": "", "language": ""}
+INPUTS = {"tracks": "[]", "energy_scale": ""}
+
+
 def test_valid_json_passes(project, reply):
-    reply["text"] = json.dumps({"summary": "ok", "topics": ["a"], "sentiment": "positive"})
-    assert ai.ask("summarize", {"items": ""}, "summary")["sentiment"] == "positive"
+    reply["text"] = json.dumps({"tracks": [VIBE]})
+    assert ai.ask("vibes", INPUTS, "vibes")["tracks"][0]["energy"] == 3
 
 
 def test_json_in_code_fence_is_accepted(project, reply):
-    reply["text"] = '```json\n{"summary": "ok", "topics": [], "sentiment": "mixed"}\n```'
-    assert ai.ask("summarize", {"items": ""}, "summary")["sentiment"] == "mixed"
+    reply["text"] = "```json\n" + json.dumps({"tracks": [VIBE]}) + "\n```"
+    assert ai.ask("vibes", INPUTS, "vibes")["tracks"][0]["set_moment"] == "groove"
 
 
 @pytest.mark.parametrize(
     "bad",
     [
-        {"summary": "ok", "topics": []},  # missing field
-        {"summary": "ok", "topics": [], "sentiment": "angry"},  # not in enum
-        {"summary": "ok", "topics": "a", "sentiment": "neutral"},  # wrong type
-        {"summary": "ok", "topics": [], "sentiment": "neutral", "extra": 1},  # extra field
+        {**VIBE, "vibes": ["a", "b"]},  # too few descriptors
+        {**VIBE, "vibes": ["a", "b", "c", "d", "e", "f"]},  # too many
+        {**VIBE, "set_moment": "party"},  # not in enum
+        {**VIBE, "energy": 6},  # out of range
+        {**VIBE, "extra": 1},  # extra field
     ],
 )
 def test_invalid_json_rejected(project, reply, bad):
-    reply["text"] = json.dumps(bad)
+    reply["text"] = json.dumps({"tracks": [bad]})
     with pytest.raises(jsonschema.ValidationError):
-        ai.ask("summarize", {"items": ""}, "summary")
+        ai.ask("vibes", INPUTS, "vibes")
 
 
 def test_non_json_rejected(project, reply):
-    reply["text"] = "Sure! Here is a summary."
+    reply["text"] = "Sure! Here are some vibes."
     with pytest.raises(json.JSONDecodeError):
-        ai.ask("summarize", {"items": ""}, "summary")
+        ai.ask("vibes", INPUTS, "vibes")
+
+
+def test_on_attempt_runs_before_every_try(flaky):
+    state, sleeps = flaky
+    state["fail"] = 2
+    seen = []
+    assert ai.ask("hello", {"name": "x"}, on_attempt=lambda: seen.append(1)) == "ok"
+    assert len(seen) == 3  # first try + 2 retries all counted
 
 
 # --- retries ----------------------------------------------------------------

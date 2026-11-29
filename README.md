@@ -1,44 +1,69 @@
-# agent-project-template
+# dj-crate-tools
 
-A starter template for small AI projects that run for $0 and work in any coding agent.
+Local tools to organize, quality-check and grow a DJ library on a Mac, around Rekordbox.
+Free to run (MusicBrainz, Discogs, Last.fm, Gemini free tier). Your library data stays in `private/`.
 
-- **One function for AI:** `app.ai.ask(prompt_name, inputs, schema_name)` loads a prompt from
-  `prompts/`, calls Gemini (free tier) or an offline fake, retries on rate limits, and validates
-  JSON output against `schemas/`.
-- **Local MCP server** with an example read-only tool.
-- **Daily job** run by GitHub Actions that commits its output to `data/`.
-- **Evals:** labeled examples plus a scoring script.
-- **Agent-neutral:** instructions in `AGENTS.md`, skills in `.agents/skills/`.
+| Command | What it does |
+|---|---|
+| `crate audit [--sample N]` | Spectral check of both folders: Lossless / True 320 / Suspect / Likely transcode / Low bitrate. HTML + CSV. |
+| `crate tag [--limit N] [--vibes] [--write] [--overwrite genre,...]` | Metadata lookups, one genre bucket, #hashtags, country + language, optional Gemini vibes + energy. Dry run unless `--write`. |
+| `crate playlists` | Playlists-only Rekordbox XML (To Sort, genre buckets, HQ Upgrade List, Needs Review, By Language, By Country, Check Origin). |
+| `crate upgrades` | Pairs new HQ files with old copies; swap checklist (Relocate vs re-create cues). |
+| `crate buy-list --from <source>` | `rekordbox:"Name"`, `rules`, `spotify:<url>`, `csv:<file>` -> HTML buy list (Compare button) + CSV. |
+| `crate spotify-login` / `crate status` / `crate restore-tags` | Setup and safety. |
 
-## Quick start
+## Setup
 
 ```bash
-git clone https://github.com/<you>/<new-project>.git && cd <new-project>
-make setup
-make test
-cp .env.example .env   # then paste your GEMINI_API_KEY into .env
-APP_PROVIDER=gemini make daily
+make setup && make test
+cp .env.example .env      # then paste your keys into .env yourself
+brew install ffmpeg       # needed by crate audit
 ```
 
-Without a key, `make daily` uses the offline fake provider. Get a free key at
-https://aistudio.google.com/apikey.
+Put your folder paths in `private/local.toml` (gitignored):
 
-## Open this in any coding agent
+```toml
+[library]
+initial_folder = "/Users/you/Music/DJ Library - Initial"
+hq_folder = "/Users/you/Music/DJ Library - HQ Purchased"
+```
 
-All agent instructions live in [AGENTS.md](AGENTS.md).
+Export your Rekordbox library (File > Export Collection in xml format) to `private/rekordbox.xml`.
 
-- **Claude Code:** open the folder (`claude` in it). `CLAUDE.md` imports `AGENTS.md`, and
-  `.claude/skills` points to `.agents/skills`.
-- **Google Antigravity:** open the folder as a workspace. It reads `AGENTS.md` and
-  `.agents/skills/`.
-- **Anything else** (Gemini CLI, Codex, Cursor, ...): open the folder, tell the agent to read
-  `AGENTS.md`, then run `make test`.
+### Keys (all free, all in `.env`)
 
-## Start a new project from this template
+- `DISCOGS_TOKEN`: discogs.com > Settings > Developers > Generate new token.
+- `LASTFM_API_KEY`: last.fm/api/account/create (only the API key is needed).
+- `GEMINI_API_KEY`: aistudio.google.com/apikey (only for `--vibes`).
+- `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET`: developer.spotify.com/dashboard > Create app; Redirect URI
+  `http://127.0.0.1:8888/callback` (Spotify rejects `localhost`); choose Web API; copy the Client ID and
+  View client secret. Development mode needs Premium, allows 5 users, and only reads playlists you own or
+  collaborate on: copy someone else's playlist into your own first (select all > Add to playlist > New playlist).
 
-See [.agents/skills/start-new-project/SKILL.md](.agents/skills/start-new-project/SKILL.md), or ask
-your agent to "start a new project from this template".
+## Why #hashtags in Comments
 
-## License
+Rekordbox XML cannot carry My Tag values, so detailed genres, vibes, origin (`#from-japan`) and language
+(`#lang-spanish`) go into Comments as hashtags. Genre holds one bucket from `buckets.toml`. Intelligent
+Playlists can then filter on both, e.g. Genre is "House / Dance" AND Comments contains "#lang-spanish",
+or Rating >= 4 AND Genre is "Latin / Afro".
 
-MIT. See [LICENSE](LICENSE).
+## Writing tags safely
+
+`crate tag --write` backs up each file's tags to `private/backups/tags/` first, never touches WAV files, and
+keeps fields you filled in unless `--overwrite` names them. Then in Rekordbox select the tracks > right-click >
+Reload Tag. Cue points and beatgrids are stored by Rekordbox and are not affected. `crate restore-tags --all` undoes it.
+
+## Import the playlists (playlists only)
+
+1. Back up first: File > Library > Backup Library.
+2. Preferences > Advanced > Database > rekordbox xml: choose the `crate-playlists-*.xml` from `private/output/`.
+3. Preferences > View: show "rekordbox xml" in the tree.
+4. In the sidebar open rekordbox xml > Playlists > crate, right-click a playlist > Import Playlist.
+
+Never use "Import to Collection" on the whole file. The XML carries no cues, grids, ratings or play counts.
+
+## MCP
+
+`make mcp` starts read-only tools: `search_my_library`, `build_buy_list`, `quality_report`. See AGENTS.md.
+
+MIT licensed.
