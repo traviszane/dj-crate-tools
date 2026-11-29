@@ -21,3 +21,4 @@ dist/
 
 # Agent-local settings (shared skills in .agents/ are committed)
 .claude/settings.local.json
+.claude/launch.json

@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OCDJ — Library &amp; Tag Hygiene for DJs</title>
+<meta name="description" content="Free, open-source Mac tools for DJs: find fake 320s, sort your Rekordbox library into genre bins, tag origin and language, and build smart buy lists. Everything runs on your own computer.">
+<meta property="og:title" content="OCDJ — Library & Tag Hygiene for DJs">
+<meta property="og:description" content="Find fake 320s, sort tracks into genre bins, tag origin and language, and build buy lists. Free, local, open source.">
+<meta property="og:url" content="https://ocdj.traviszane.com/">
+<meta name="theme-color" content="#0f101c">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230f101c'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%233bc7ff' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%233bc7ff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=JetBrains+Mono:wght@400;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0f101c; --card: #181927; --card-2: #1e1f30; --fg: #eeebe2; --muted: #aeb0be;
+    --line: #31313f; --accent: #3bc7ff; --accent-ink: #0f101c; --accent-soft: rgba(59,199,255,.12);
+    --ok: #57cb60; --warn: #eba941; --bad: #ff5448; --code-bg: #0b0c16;
+  }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) {
+      --bg: #fafafc; --card: #ffffff; --card-2: #f1f0f6; --fg: #131019; --muted: #55525c;
+      --line: #dcd6e8; --accent: #0085be; --accent-ink: #ffffff; --accent-soft: rgba(0,133,190,.10);
+      --ok: #008a22; --warn: #a8650a; --bad: #df2321; --code-bg: #f3f2f8;
+    }
+  }
+  :root[data-theme="light"] {
+    --bg: #fafafc; --card: #ffffff; --card-2: #f1f0f6; --fg: #131019; --muted: #55525c;
+    --line: #dcd6e8; --accent: #0085be; --accent-ink: #ffffff; --accent-soft: rgba(0,133,190,.10);
+    --ok: #008a22; --warn: #a8650a; --bad: #df2321; --code-bg: #f3f2f8;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent); }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 16px; }
+  .mono, .label { font-family: "JetBrains Mono", ui-monospace, monospace; }
+  .label { font-size: 12px; letter-spacing: .22em; text-transform: uppercase; color: var(--muted); }
+  .label b { color: var(--accent); font-weight: 700; }
+  h1, h2, h3 { font-family: Anton, Impact, sans-serif; font-weight: 400; text-transform: uppercase; letter-spacing: .01em; line-height: 1.05; margin: 0; }
+  h1 { font-size: clamp(56px, 13vw, 128px); font-style: italic; }
+  h1 .blue { color: var(--accent); }
+  h2 { font-size: clamp(32px, 6vw, 52px); font-style: italic; margin: 6px 0 12px; }
+  h3 { font-size: 24px; margin: 8px 0 6px; }
+  p { margin: 0 0 14px; }
+  .lead { font-size: clamp(18px, 2.4vw, 21px); color: var(--muted); max-width: 640px; }
+
+  header.top { display: flex; align-items: center; justify-content: space-between; padding: 20px 0; gap: 12px; }
+  .brand { font-family: Anton, sans-serif; font-style: italic; font-size: 24px; text-decoration: none; color: var(--fg); letter-spacing: .02em; }
+  .brand span { color: var(--accent); }
+  nav.links { display: flex; gap: 18px; flex-wrap: wrap; }
+  nav.links a { font-family: "JetBrains Mono", monospace; font-size: 12px; letter-spacing: .18em; text-transform: uppercase; color: var(--muted); text-decoration: none; }
+  nav.links a:hover { color: var(--accent); }
+
+  section { padding: 56px 0; border-top: 1px solid var(--line); }
+  .hero { padding: 40px 0 64px; border-top: 0; }
+  .hero .label { margin-bottom: 14px; display: block; }
+  .tagline { font-family: Anton, sans-serif; font-style: italic; text-transform: uppercase; font-size: clamp(22px, 4vw, 34px); margin: 6px 0 18px; }
+  .cta { display: flex; gap: 12px; flex-wrap: wrap; margin: 26px 0 14px; }
+  .btn { display: inline-flex; align-items: center; gap: 10px; padding: 14px 20px; border-radius: 8px; font-family: "JetBrains Mono", monospace; font-weight: 700; font-size: 14px; letter-spacing: .08em; text-transform: uppercase; text-decoration: none; border: 1px solid var(--accent); }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); }
+  .btn.ghost { color: var(--accent); background: transparent; }
+  .btn:hover { filter: brightness(1.08); }
+  .fine { font-size: 13px; color: var(--muted); }
+
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px; position: relative; }
+  .card .num { position: absolute; top: 18px; right: 18px; font-family: "JetBrains Mono", monospace; font-size: 12px; color: var(--accent); letter-spacing: .1em; }
+  .card p { color: var(--muted); font-size: 15px; }
+  .card code { font-size: 13px; }
+  .tiers { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .tier { font-family: "JetBrains Mono", monospace; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; padding: 3px 8px; border-radius: 4px; border: 1px solid currentColor; }
+  .t-ok { color: var(--ok); } .t-warn { color: var(--warn); } .t-bad { color: var(--bad); } .t-blue { color: var(--accent); }
+
+  .promises { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); margin-top: 8px; }
+  .promise { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; background: var(--accent-soft); border: 1px solid var(--line); border-radius: 10px; font-size: 15px; }
+  .promise svg { flex: none; margin-top: 3px; }
+
+  ol.steps { list-style: none; counter-reset: s; padding: 0; margin: 18px 0 0; display: grid; gap: 14px; }
+  ol.steps > li, .grid > *, .promises > * { min-width: 0; }
+  ol.steps > li { counter-increment: s; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px 18px 14px 64px; position: relative; }
+  ol.steps > li::before { content: counter(s, decimal-leading-zero); position: absolute; left: 18px; top: 16px; font-family: "JetBrains Mono", monospace; font-weight: 700; color: var(--accent); font-size: 15px; }
+  ol.steps h3 { font-size: 22px; margin-top: 0; }
+  ol.steps p, ol.steps li li { color: var(--muted); font-size: 15px; }
+  ol.steps ul { margin: 0 0 12px; padding-left: 18px; }
+
+  pre { position: relative; background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 14px 72px 14px 16px; margin: 8px 0 12px; overflow-x: auto; font: 13.5px/1.55 "JetBrains Mono", ui-monospace, monospace; color: var(--fg); }
+  pre code { white-space: pre; }
+  pre .c { color: var(--muted); }
+  code { font-family: "JetBrains Mono", ui-monospace, monospace; background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; font-size: .92em; }
+  pre code { background: none; padding: 0; }
+  .copy { position: absolute; top: 8px; right: 8px; font: 700 11px "JetBrains Mono", monospace; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); background: var(--card); border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; cursor: pointer; }
+  .copy:hover { border-color: var(--accent); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-family: "JetBrains Mono", monospace; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-weight: 400; }
+  td code { white-space: nowrap; }
+  .table-wrap { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+
+  details { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; margin-bottom: 10px; }
+  details summary { cursor: pointer; font-weight: 600; }
+  details[open] summary { margin-bottom: 8px; }
+  details p { color: var(--muted); font-size: 15px; }
+
+  .callout { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 14px 0; font-size: 15px; }
+  footer { border-top: 1px solid var(--line); padding: 36px 0 48px; color: var(--muted); font-size: 14px; }
+  footer .row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
+  .theme-toggle { font: 700 11px "JetBrains Mono", monospace; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+  @media (max-width: 640px) {
+    nav.links { display: none; }
+    ol.steps > li { padding: 46px 16px 12px; }
+    ol.steps > li::before { top: 16px; left: 16px; }
+    section { padding: 44px 0; }
+    .table-wrap thead { display: none; }
+    .table-wrap table, .table-wrap tbody, .table-wrap tr, .table-wrap td { display: block; width: 100%; }
+    .table-wrap td:first-child { border-bottom: 0; padding-bottom: 2px; }
+    .table-wrap td code { white-space: normal; word-break: break-word; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="#">OC<span>DJ</span></a>
+    <nav class="links">
+      <a href="#tools">Tools</a>
+      <a href="#install">Install</a>
+      <a href="#use">Use</a>
+      <a href="#rekordbox">Rekordbox</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <button class="theme-toggle" id="theme" type="button" aria-label="Switch light or dark theme">Theme</button>
+  </header>
+
+  <main>
+  <section class="hero">
+    <span class="label">Free tool &mdash; <b>v0.1</b> &mdash; macOS</span>
+    <h1>OC<span class="blue">DJ</span></h1>
+    <div class="tagline">Library &amp; tag hygiene for DJs</div>
+    <p class="lead">Thousands of downloads, half of them fake 320s, genres all over the place, and no idea what you still need to buy. OCDJ checks every file, sorts your Rekordbox library into clean genre bins, tags where each track is from and what language it&rsquo;s sung in, and builds a buy list of what to replace.</p>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/traviszane/dj-crate-tools/archive/refs/heads/main.zip">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 21h16"/></svg>
+        Download for Mac
+      </a>
+      <a class="btn ghost" href="https://github.com/traviszane/dj-crate-tools">View source on GitHub</a>
+    </div>
+    <p class="fine">Open source (MIT). Runs on your own computer. Uses free music databases, with free Gemini AI as an optional extra. Built for Rekordbox.</p>
+  </section>
+
+  <section id="promises">
+    <span class="label">House rules</span>
+    <h2>Your library is safe</h2>
+    <div class="promises">
+      <div class="promise"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.5" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg><span>Never moves, renames or deletes a single file or folder.</span></div>
+      <div class="promise"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.5" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg><span>Never writes to your Rekordbox database. Cue points, beatgrids and play counts stay put.</span></div>
+      <div class="promise"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.5" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg><span>Dry run first. Nothing changes until you add <code>--write</code>, and every file&rsquo;s tags are backed up before any change.</span></div>
+      <div class="promise"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.5" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg><span>Your library, keys and reports stay on your Mac. One command undoes tag changes.</span></div>
+    </div>
+  </section>
+
+  <section id="tools">
+    <span class="label">Class skills</span>
+    <h2>Six tools, one library</h2>
+    <div class="grid">
+      <div class="card">
+        <span class="num">01</span>
+        <span class="label">Audit</span>
+        <h3>Spot fake 320s</h3>
+        <p>Checks the frequency content of every file to catch MP3s labeled 320 or WAVs that were really made from a low-bitrate source. Thresholds are deliberately conservative, so warm or vinyl-sourced masters don&rsquo;t set off false alarms.</p>
+        <div class="tiers"><span class="tier t-ok">Lossless</span><span class="tier t-ok">True 320</span><span class="tier t-warn">Suspect</span><span class="tier t-bad">Likely transcode</span><span class="tier t-bad">Low bitrate</span></div>
+      </div>
+      <div class="card">
+        <span class="num">02</span>
+        <span class="label">Tagger</span>
+        <h3>Clean genres &amp; tags</h3>
+        <p>Looks each track up on MusicBrainz, Discogs and Last.fm, sets Genre to one of your bins, and keeps the detail as searchable <code>#hashtags</code> in Comments. Your old genre is kept as a hashtag too. Uncertain matches are flagged for review, never guessed.</p>
+        <div class="tiers"><span class="tier t-blue">#deep-house</span><span class="tier t-blue">#uk-garage</span><span class="tier t-blue">#peak-time</span></div>
+      </div>
+      <div class="card">
+        <span class="num">03</span>
+        <span class="label">Origin &amp; language</span>
+        <h3>Play by region</h3>
+        <p>Works out each track&rsquo;s country of origin and vocal language from several clues: artist country, lyrics language, the ISRC code, the alphabet a title is written in, and community tags. The tagger then adds tags like <code>#from-japan</code> and <code>#lang-spanish</code>, each with a confidence level.</p>
+        <div class="tiers"><span class="tier t-blue">#from-mexico</span><span class="tier t-blue">#lang-japanese</span></div>
+      </div>
+      <div class="card">
+        <span class="num">04</span>
+        <span class="label">Bins</span>
+        <h3>Playlists for Rekordbox</h3>
+        <p>Generates ready-made playlists: one per genre bin, To Sort, Needs Review, an HQ Upgrade List, plus By Language and By Country folders. You import the playlists only, so the rest of your collection is never touched.</p>
+        <div class="tiers"><span class="tier t-blue">House / Dance</span><span class="tier t-blue">Latin / Afro</span><span class="tier t-blue">To Sort</span></div>
+      </div>
+      <div class="card">
+        <span class="num">05</span>
+        <span class="label">Buy list</span>
+        <h3>Know what to buy</h3>
+        <p>Point it at a Spotify playlist you own, a CSV, a Rekordbox playlist, or rules like &ldquo;played 5+ times and below True 320&rdquo;. You get a list of what&rsquo;s missing and what to upgrade, with one Compare button that searches Bandcamp, Beatport, Traxsource, Volumo and Qobuz at once.</p>
+      </div>
+      <div class="card">
+        <span class="num">06</span>
+        <span class="label">Upgrades</span>
+        <h3>Swap in HQ copies</h3>
+        <p>When you buy a better copy, OCDJ pairs it with the old one and writes a checklist: the swap, which playlists the old copy is in, and how many cue points and loops to re-create when the format changes.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="install">
+    <span class="label">Setup &mdash; about 15 minutes, once</span>
+    <h2>Install</h2>
+    <p class="lead">You&rsquo;ll paste a few commands into Terminal (in Applications &rarr; Utilities). Copy each grey box with its button, paste it into Terminal, and press Return.</p>
+    <ol class="steps">
+      <li>
+        <h3>Install the basics</h3>
+        <p>Apple&rsquo;s command-line tools, then <a href="https://brew.sh">Homebrew</a> (the standard Mac package manager), then Python and ffmpeg. Skip any you already have.</p>
+        <pre><code>xcode-select --install</code></pre>
+        <pre><code>/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"</code></pre>
+        <pre><code>brew install python ffmpeg</code></pre>
+      </li>
+      <li>
+        <h3>Download OCDJ</h3>
+        <p><a href="https://github.com/traviszane/dj-crate-tools/archive/refs/heads/main.zip">Download the zip</a> and double-click it in Downloads, which makes a folder called <code>dj-crate-tools-main</code>. Then go into that folder and set it up:</p>
+        <pre><code>cd ~/Downloads/dj-crate-tools-main
+make setup</code></pre>
+        <p>Prefer git? <code>git clone https://github.com/traviszane/dj-crate-tools.git</code> works too, and <code>git pull</code> updates it later.</p>
+      </li>
+      <li>
+        <h3>Add your free keys</h3>
+        <p>Make your settings file, then open it in TextEdit:</p>
+        <pre><code>cp .env.example .env
+open -e .env</code></pre>
+        <p>Paste each key after its <code>=</code> sign and save. Keys stay on your Mac. You only need the ones for the tools you use:</p>
+        <ul>
+          <li><b>DISCOGS_TOKEN</b> (tagger): <a href="https://www.discogs.com/settings/developers">discogs.com &rarr; Settings &rarr; Developers</a> &rarr; Generate new token.</li>
+          <li><b>LASTFM_API_KEY</b> (tagger): <a href="https://www.last.fm/api/account/create">last.fm/api/account/create</a>. Only the API key is needed.</li>
+          <li><b>GEMINI_API_KEY</b> (optional vibes): <a href="https://aistudio.google.com/apikey">aistudio.google.com/apikey</a>. The free tier is enough.</li>
+          <li><b>SPOTIFY_CLIENT_ID / SECRET</b> (buy lists from Spotify): see the Spotify step below.</li>
+        </ul>
+      </li>
+      <li>
+        <h3>Tell it where your music is</h3>
+        <p>OCDJ expects two folders: your main library, and one for high-quality copies you buy later. Subfolders, like dated imports, are fine. Create <code>private/local.toml</code> with your own paths:</p>
+        <pre><code>open -e private/local.toml 2&gt;/dev/null || (touch private/local.toml &amp;&amp; open -e private/local.toml)</code></pre>
+        <pre><code><span class="c"># paste this into the file, with your own paths, and save</span>
+[library]
+main_folder = "/Users/YOU/Music/DJ Library"
+hd_folder = "/Users/YOU/Music/DJ Library - HD"</code></pre>
+      </li>
+      <li>
+        <h3>Export your Rekordbox library</h3>
+        <p>In Rekordbox: <b>File &rarr; Export Collection in xml format</b>. Save it as <code>rekordbox.xml</code> inside the <code>private</code> folder of <code>dj-crate-tools-main</code>. Re-export whenever your library changes.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section id="use">
+    <span class="label">Daily driver</span>
+    <h2>Use it</h2>
+    <p class="lead">Run commands from inside the OCDJ folder. Each one writes an HTML report you can open in your browser, plus a CSV, into <code>private/output/</code>.</p>
+    <pre><code><span class="c"># go to the folder and turn on OCDJ for this Terminal window</span>
+cd ~/Downloads/dj-crate-tools-main
+source .venv/bin/activate</code></pre>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+        <tbody>
+          <tr><td><code>crate audit --sample 200</code></td><td>Grades 200 random files so you can see how it works. Leave out <code>--sample</code> to check everything; results are cached, so re-runs only check new files.</td></tr>
+          <tr><td><code>crate tag --limit 200</code></td><td>Dry run of the tagger on 200 tracks. The report shows matches, tracks to review, and genres that didn&rsquo;t fit a bin. Nothing is written.</td></tr>
+          <tr><td><code>crate tag</code></td><td>The full library. With 6,000 tracks this takes hours because of the databases&rsquo; rate limits, so start it at night. Stop it any time with Ctrl-C; it picks up where it left off.</td></tr>
+          <tr><td><code>crate tag --write</code></td><td>Writes the cleaned tags into your files, after backing up each file&rsquo;s tags. Add <code>--overwrite genre</code> to replace genres you already set.</td></tr>
+          <tr><td><code>crate tag --vibes</code></td><td>Optional: Gemini adds 3&ndash;5 vibe words and a suggested 1&ndash;5 energy rating. Capped at 50 requests a day (about 2,500 tracks); the rest is queued for the next day.</td></tr>
+          <tr><td><code>crate playlists</code></td><td>Builds the playlists file for Rekordbox (see below).</td></tr>
+          <tr><td><code>crate buy-list --from rules</code></td><td>Tracks you&rsquo;ve played 5+ times or rated 4+ stars whose copy is below True 320.</td></tr>
+          <tr><td><code>crate buy-list --from spotify:&lt;playlist link&gt;</code></td><td>What you own, what to upgrade and what&rsquo;s missing from a Spotify playlist you own. <code>csv:&lt;file&gt;</code> works for any exported list.</td></tr>
+          <tr><td><code>crate upgrades</code></td><td>Swap checklist for new files in your HD folder.</td></tr>
+          <tr><td><code>crate restore-tags --all</code></td><td>Puts every file&rsquo;s original tags back.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout">Make it yours: genre bins live in <code>buckets.toml</code>, quality thresholds in <code>quality.toml</code>, energy rules in <code>energy.toml</code> and buy-list rules in <code>buylist.toml</code>. They&rsquo;re plain text with comments, so open any of them in TextEdit.</div>
+
+    <h3 style="margin-top:28px">Spotify (optional)</h3>
+    <ol class="steps">
+      <li><p>Go to <a href="https://developer.spotify.com/dashboard">developer.spotify.com/dashboard</a>, sign in (Spotify Premium is required for personal developer apps), and click <b>Create app</b>.</p></li>
+      <li><p>Name it anything. Set the Redirect URI to exactly <code>http://127.0.0.1:8888/callback</code> and click Add. Tick <b>Web API</b>, accept the terms and save.</p></li>
+      <li><p>In the app&rsquo;s <b>Settings</b>, copy the Client ID, then <b>View client secret</b>, into <code>.env</code> as <code>SPOTIFY_CLIENT_ID</code> and <code>SPOTIFY_CLIENT_SECRET</code>.</p></li>
+      <li><p>Run <code>crate spotify-login</code> once and click Agree in the browser window that opens.</p></li>
+    </ol>
+    <p class="fine" style="margin-top:12px">Spotify only shares tracks from playlists you own or collaborate on. To use someone else&rsquo;s, open it in Spotify, select all (Cmd-A), right-click &rarr; Add to playlist &rarr; New playlist, and use your copy&rsquo;s link.</p>
+  </section>
+
+  <section id="rekordbox">
+    <span class="label">Back in the booth</span>
+    <h2>Bring it into Rekordbox</h2>
+    <div class="grid">
+      <div class="card">
+        <span class="num">A</span>
+        <h3>Load the new tags</h3>
+        <p>After <code>crate tag --write</code>: select the changed tracks in Rekordbox, right-click, and choose <b>Reload Tag</b>. Cue points and beatgrids aren&rsquo;t affected. WAV files are skipped, because WAV tags are unreliable; edit those inside Rekordbox instead.</p>
+      </div>
+      <div class="card">
+        <span class="num">B</span>
+        <h3>Import the playlists</h3>
+        <p>1. File &rarr; Library &rarr; Backup Library first.<br>
+           2. Preferences &rarr; Advanced &rarr; Database &rarr; rekordbox xml: choose the <code>crate-playlists-&hellip;.xml</code> from <code>private/output</code>.<br>
+           3. Preferences &rarr; View: tick <b>rekordbox xml</b> so it appears in the sidebar.<br>
+           4. Open rekordbox xml &rarr; Playlists &rarr; crate, right-click a playlist &rarr; <b>Import Playlist</b>.</p>
+        <p><b>Import playlists only. Never import the whole collection from this file.</b></p>
+      </div>
+      <div class="card">
+        <span class="num">C</span>
+        <h3>Intelligent Playlists</h3>
+        <p>Rekordbox XML can&rsquo;t carry My Tag values, so OCDJ puts the detail in Comments as hashtags, and Intelligent Playlists filter on them:</p>
+        <p><code>Genre is House / Dance</code> + <code>Comments contains #lang-spanish</code><br>
+           <code>Rating &ge; 4</code> + <code>Genre is Latin / Afro</code><br>
+           <code>Comments contains #from-japan</code> + <code>Comments contains #peak-time</code></p>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <span class="label">FAQ</span>
+    <h2>Questions</h2>
+    <details><summary>Does it cost anything?</summary><p>No. OCDJ is free and open source. It uses free music databases, and Gemini&rsquo;s free tier for the optional vibes step. A Spotify buy list needs Spotify Premium (Spotify&rsquo;s rule for personal apps); the CSV option doesn&rsquo;t.</p></details>
+    <details><summary>Will it mess up my cue points or my folders?</summary><p>No. It never writes to the Rekordbox database and never moves, renames or deletes files. Tag changes only happen with <code>--write</code>, after a backup, and <code>crate restore-tags --all</code> undoes them.</p></details>
+    <details><summary>Why are so many of my files &ldquo;Suspect&rdquo;?</summary><p>Many downloads are 320 kbps files made from a lower-bitrate source. You can see it as a hard cutoff around 19 kHz instead of the 20 kHz or more of a real 320. Suspect means &ldquo;worth a listen&rdquo;, not &ldquo;bad&rdquo;. The thresholds are in <code>quality.toml</code>.</p></details>
+    <details><summary>How long does the first tagging run take?</summary><p>MusicBrainz allows one request per second, so expect a few hours per few thousand tracks. Every lookup is cached and runs can be stopped and resumed, so later runs only process new or changed tracks.</p></details>
+    <details><summary>Windows? Serato? Traktor?</summary><p>OCDJ is built and tested on macOS with Rekordbox. The audit, buy list and file tagging aren&rsquo;t tied to Rekordbox, but the playlist import and the library reading are. Contributions are welcome on GitHub.</p></details>
+    <details><summary>Can I use it with an AI assistant?</summary><p>Yes. OCDJ includes a local MCP server with read-only tools (search your library, build a buy list, quality report) for Claude, Gemini CLI and other MCP clients. See AGENTS.md in the repo.</p></details>
+  </section>
+  </main>
+
+  <footer>
+    <div class="row">
+      <span>OCDJ &mdash; built by <a href="https://traviszane.com/creator">Travis Zane</a>. MIT licensed.</span>
+      <span><a href="https://github.com/traviszane/dj-crate-tools">GitHub</a> &middot; <a href="https://github.com/traviszane/dj-crate-tools/issues">Report an issue</a></span>
+    </div>
+  </footer>
+</div>
+<script>
+  // Copy buttons on every code block.
+  document.querySelectorAll("pre").forEach(function (pre) {
+    var b = document.createElement("button");
+    b.className = "copy"; b.type = "button"; b.textContent = "Copy";
+    b.addEventListener("click", function () {
+      var text = pre.querySelector("code").innerText;
+      var done = function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1500); };
+      if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, function () {});
+    });
+    pre.appendChild(b);
+  });
+  // Light/dark toggle, remembered per browser.
+  (function () {
+    var root = document.documentElement, key = "ocdj-theme";
+    try { var saved = localStorage.getItem(key); if (saved) root.setAttribute("data-theme", saved); } catch (e) {}
+    document.getElementById("theme").addEventListener("click", function () {
+      var dark = root.getAttribute("data-theme") ? root.getAttribute("data-theme") === "dark"
+        : !window.matchMedia("(prefers-color-scheme: light)").matches;
+      var next = dark ? "light" : "dark";
+      root.setAttribute("data-theme", next);
+      try { localStorage.setItem(key, next); } catch (e) {}
+    });
+  })();
+</script>
+</body>
+</html>

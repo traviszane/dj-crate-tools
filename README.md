@@ -1,4 +1,7 @@
-# dj-crate-tools
+# OCDJ: Library & Tag Hygiene for DJs
+
+Website and step-by-step install guide: **https://ocdj.traviszane.com** (source in `docs/`).
+The repo is `dj-crate-tools` and the command is `crate`.
 
 Local tools to organize, quality-check and grow a DJ library on a Mac, around Rekordbox.
 Free to run (MusicBrainz, Discogs, Last.fm, Gemini free tier). Your library data stays in `private/`.
