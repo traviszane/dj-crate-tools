@@ -33,7 +33,7 @@ def cmd_audit(args, config, cache) -> int:
     from .quality import FfmpegMissing, audit_paths, folder_files, grade_counts, write_report
 
     if not config.folders():
-        _say("No folders set. Add initial_folder / hq_folder to private/local.toml (see config.toml).")
+        _say("No folders set. Add main_folder / hd_folder to private/local.toml (see config.toml).")
         return 2
     files = folder_files(config, args.folder)
     if args.sample and args.sample < len(files):
@@ -61,7 +61,10 @@ def cmd_tag(args, config, cache) -> int:
                          write_review)
     from .vibes import run_vibes
 
-    overwrite = {f.strip() for f in (args.overwrite or "").split(",") if f.strip()}
+    if args.overwrite is None:
+        overwrite = set(config.section("tagging").get("overwrite", []))
+    else:
+        overwrite = {f.strip() for f in args.overwrite.split(",") if f.strip()}
     if args.overwrite == "all":
         from .tagger import OVERWRITABLE
         overwrite = set(OVERWRITABLE)
@@ -141,7 +144,7 @@ def cmd_playlists(args, config, cache) -> int:
         if r:
             info[t.key] = {"bucket": r.get("bucket"), "status": r["status"], "unmapped": r.get("unmapped", []),
                            "origin": final_origin(r, vibe).to_dict(), "energy": (vibe or {}).get("energy")}
-        a = cached_result(cache, t.path) if t.path else None
+        a = cached_result(cache, t.path, config.settings("quality")) if t.path else None
         if a and a["grade"] in rules.grades and rules.wants(t) and t.in_rekordbox:
             upgrade_keys.add(t.key)
     groups = build_groups(tracks, info, config, upgrade_keys)
@@ -230,7 +233,7 @@ def build_parser() -> argparse.ArgumentParser:
     a = sub.add_parser("audit", help="Spectral quality audit of both folders")
     a.add_argument("--sample", type=int, help="Only check a random sample of N files")
     a.add_argument("--seed", type=int, default=1, help="Random seed for --sample")
-    a.add_argument("--folder", choices=["both", "initial", "hq"], default="both")
+    a.add_argument("--folder", choices=["both", "main", "hd"], default="both")
     a.set_defaults(fn=cmd_audit)
 
     t = sub.add_parser("tag", help="Look up metadata, buckets, origin/language; plan or write tags")
@@ -238,7 +241,8 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--vibes", action="store_true", help="Add Gemini vibes + energy (daily cap applies)")
     t.add_argument("--vibes-limit", type=int, help="Send at most N tracks to Gemini this run")
     t.add_argument("--write", action="store_true", help="Write tags into the audio files (after backing them up)")
-    t.add_argument("--overwrite", help="Replace your own values for these fields: genre,label,year,rating,isrc or 'all'")
+    t.add_argument("--overwrite", help="Replace your own values for these fields: genre,label,year,rating,isrc or 'all' "
+                        "(default: [tagging] overwrite in config; '' for none)")
     t.add_argument("--source", choices=["xml", "db"], help="Rekordbox source (default from config.toml)")
     t.add_argument("--rekordbox-only", action="store_true", help="Skip folder files not in Rekordbox")
     t.set_defaults(fn=cmd_tag)
@@ -253,7 +257,7 @@ def build_parser() -> argparse.ArgumentParser:
     pl.add_argument("--source", choices=["xml", "db"])
     pl.set_defaults(fn=cmd_playlists)
 
-    u = sub.add_parser("upgrades", help="Swap checklist for new files in the HQ folder")
+    u = sub.add_parser("upgrades", help="Swap checklist for new files in the HD folder")
     u.set_defaults(fn=cmd_upgrades)
 
     b = sub.add_parser("buy-list", help="Build a buy list from Rekordbox, rules, Spotify or CSV")

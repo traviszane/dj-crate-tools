@@ -84,10 +84,10 @@ class Config:
         return self._settings[name]
 
     def folders(self) -> dict[str, Path]:
-        """The scanned library folders that are set: {"initial": Path, "hq": Path}."""
+        """The scanned library folders that are set: {"main": Path, "hd": Path}."""
         lib = self.section("library")
         out = {}
-        for name in ("initial", "hq"):
+        for name in ("main", "hd"):
             value = lib.get(f"{name}_folder", "")
             if value:
                 out[name] = self.resolve(value)

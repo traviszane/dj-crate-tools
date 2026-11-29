@@ -33,7 +33,7 @@ def search_my_library(query: str, limit: int = 25) -> dict:
 
     config, cache, tracks = _context()
     try:
-        return search(records(tracks, cache), query, limit)
+        return search(records(tracks, cache, config.settings("quality")), query, limit)
     finally:
         cache.close()
 
@@ -72,7 +72,7 @@ def quality_report(top: int = 25) -> dict:
         audited = 0
         candidates = []
         for t in tracks:
-            r = cached_result(cache, t.path) if t.path else None
+            r = cached_result(cache, t.path, config.settings("quality")) if t.path else None
             if not r:
                 continue
             audited += 1

@@ -34,8 +34,8 @@ batch_size = {batch}
 [library]
 source = "xml"
 rekordbox_xml = "private/rekordbox.xml"
-initial_folder = "music/initial"
-hq_folder = "music/hq"
+main_folder = "music/main"
+hd_folder = "music/hd"
 audio_extensions = [".mp3", ".wav", ".aiff", ".flac", ".m4a"]
 
 [matching]
@@ -87,8 +87,8 @@ def project(tmp_path, monkeypatch):
     config = write_config(tmp_path)
     monkeypatch.setenv("APP_CONFIG", str(config))
     monkeypatch.setattr("crate.quality.ffmpeg_path", lambda: None)  # tests never need ffmpeg
-    (tmp_path / "music" / "initial").mkdir(parents=True)
-    (tmp_path / "music" / "hq").mkdir(parents=True)
+    (tmp_path / "music" / "main").mkdir(parents=True)
+    (tmp_path / "music" / "hd").mkdir(parents=True)
     (tmp_path / "private").mkdir()
     return tmp_path
 

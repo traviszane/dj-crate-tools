@@ -6,12 +6,14 @@
 #   "Likely transcode"         cutoff under transcode_below_khz
 #   "Suspect: check manually"  cutoff from transcode_below_khz up to true_above_khz
 #   "True 320"                 lossy, cutoff at or above true_above_khz
+#                              (19.5, not 19.0: many files have an encoder wall at ~18.8-19.2 kHz,
+#                              typical of 192 kbps sources, and 19.0 split them by measurement noise)
 #   "Lossless"                 WAV/AIFF/FLAC/ALAC with cutoff at or above true_above_khz
 # A lossless file with a low cutoff gets the cutoff grade (it was made from a lossy source).
 
 [grades]
 transcode_below_khz = 16.5
-true_above_khz = 19.0
+true_above_khz = 19.5
 # 320 kbps CBR files sometimes report 319-320; this leaves a little room.
 min_lossy_kbps = 315
 

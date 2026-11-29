@@ -34,7 +34,7 @@ def test_search_by_language_country_tag_and_grade(tagged):
     r = mcp_server.search_my_library("spanish peak-time")
     assert [t["artist"] for t in r["tracks"]] == ["Bad Bunny"]
     assert mcp_server.search_my_library("deephouse")["tracks"][0]["title"] == "Rain"
-    assert mcp_server.search_my_library("kerri chandler")["total"] == 2  # Initial + HQ copies
+    assert mcp_server.search_my_library("kerri chandler")["total"] == 2  # main + HD copies
     assert {t["title"] for t in mcp_server.search_my_library("transcode")["tracks"]} == {"Rain"}
     assert mcp_server.search_my_library("japan")["filters"] == {"country": "JP"}
     assert mcp_server.search_my_library("House / Dance")["total"] >= 2

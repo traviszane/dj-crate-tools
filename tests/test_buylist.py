@@ -50,7 +50,7 @@ def test_rule_flags(lib, config, cache):
     _, tracks = lib
     r = build(["rules"], config, cache, rules_from(config, played_min=0, rating_min=None, grades="Suspect"),
               library=tracks, log=lambda *a: None)
-    # Latch's old copy is Suspect, but an HQ WAV copy exists in the HQ folder: nothing to buy.
+    # Latch's old copy is Suspect, but an HQ WAV copy exists in the HD folder: nothing to buy.
     assert cats(r)[("Disclosure feat. Sam Smith", "Latch")] == "own_hq"
     assert buy_items(r) == []
     r2 = build(["rules"], config, cache, rules_from(config, played_min=1, grades="Low bitrate"),
@@ -143,3 +143,20 @@ def test_cli_buy_list_asks_for_ffmpeg(project, config, cache, capsys):
     build_scene(project)
     assert cli.main(["buy-list", "--from", "rules"]) == 3
     assert "brew install ffmpeg" in capsys.readouterr().out
+
+
+def test_spotify_retries_temporary_errors(monkeypatch):
+    import crate.spotify as sp
+
+    monkeypatch.setattr(sp.time, "sleep", lambda s: None)
+    base = spotify_get(items=[sp_track(1, "Song", "Artist")])
+    flaky = {"n": 0}
+
+    def get(url):
+        if "/items" in url and flaky["n"] < 2:
+            flaky["n"] += 1
+            return 503, {"text": "Turnstile Unavailable"}
+        return base(url)
+
+    _, got = read_spotify_playlist(SpotifyApi(get=get), "abcdefghij12")
+    assert len(got) == 1 and flaky["n"] == 2

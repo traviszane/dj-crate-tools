@@ -5,8 +5,8 @@
 # overrides anything here. Example private/local.toml:
 #
 #   [library]
-#   initial_folder = "/Users/you/Music/DJ Library - Initial"
-#   hq_folder = "/Users/you/Music/DJ Library - HQ Purchased"
+#   main_folder = "/Users/you/Music/DJ Library"
+#   hd_folder = "/Users/you/Music/DJ Library - HD"
 
 [ai]
 # "fake" returns canned responses (offline, free, used by tests).
@@ -37,11 +37,18 @@ source = "xml"
 rekordbox_xml = "private/rekordbox.xml"
 # Empty = the default Rekordbox location on this Mac (only used when source = "db").
 rekordbox_db = ""
-# Flat folders that are scanned but never reorganized, moved or renamed. Set these in
+# Library folders. Scanned recursively (dated import subfolders such as "2026_04_21 Import"
+# included), read-only: files and folders are never moved, renamed or reorganized. Set these in
 # private/local.toml.
-initial_folder = ""
-hq_folder = ""
+main_folder = ""
+hd_folder = ""
 audio_extensions = [".mp3", ".wav", ".aif", ".aiff", ".flac", ".m4a", ".mp4", ".aac", ".ogg", ".alac"]
+
+[tagging]
+# Fields `crate tag` may replace even when they already hold your own value. Usually set in
+# private/local.toml. "genre": the old genre is replaced by the bucket and kept in Comments as a
+# hashtag (e.g. #j-pop). Ratings are only ever suggested for unrated tracks unless "rating" is listed.
+overwrite = []
 
 [matching]
 # Confidence 0-1. At or above match_threshold = a match. Between the two = "needs review" /

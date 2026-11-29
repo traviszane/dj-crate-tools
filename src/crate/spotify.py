@@ -163,7 +163,8 @@ class SpotifyApi:
             url += ("&" if "?" in url else "?") + urlencode(params)
         for attempt in range(6):
             status, data, retry_after = self._fetch(url)
-            if status == 429 and attempt < 5:
+            if status in (429, 500, 502, 503, 504) and attempt < 5:
+                # Rate limit or a temporary Spotify-side error: back off and retry.
                 time.sleep(min(float(retry_after or 2 ** attempt), 60))
                 continue
             if status == 403:

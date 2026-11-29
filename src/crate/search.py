@@ -7,6 +7,7 @@ Words that name a language ("japanese"), a country ("mexico", "japan") or a grad
 
 from __future__ import annotations
 
+from .buckets import hashtag
 from .matching import fold
 from .origin import COUNTRY_NAMES, LANGUAGE_NAMES
 from .quality import GRADES, cached_result
@@ -21,15 +22,15 @@ _GRADE_WORDS = {"lossless": "Lossless", "320": "True 320", "true": "True 320", "
                 "low bitrate": "Low bitrate", "lowbitrate": "Low bitrate"}
 
 
-def records(tracks, cache) -> list[dict]:
+def records(tracks, cache, quality_rules: dict | None = None) -> list[dict]:
     results = results_for(tracks, cache)
     out = []
     for t in tracks:
         r = results.get(t.key, {})
         vibe = cache.get("vibes", t.key)
         o = final_origin(r, vibe).to_dict() if r else {}
-        audit = cached_result(cache, t.path) if t.path else None
-        tags = list(r.get("genre_tags", [])) + [f"#{fold(v).replace(' ', '')}" for v in (vibe or {}).get("vibes", [])]
+        audit = cached_result(cache, t.path, quality_rules) if t.path else None
+        tags = list(r.get("genre_tags", [])) + [hashtag(v) for v in (vibe or {}).get("vibes", [])]
         out.append({
             "artist": t.artist, "title": t.title, "mix": t.mix, "genre": t.genre,
             "bucket": r.get("bucket", ""), "tags": tags, "vibes": (vibe or {}).get("vibes", []),

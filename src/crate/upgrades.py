@@ -1,5 +1,5 @@
-"""`crate upgrades`: pair each file in "DJ Library - HQ Purchased" with its old copy in
-"DJ Library - Initial", and write a swap checklist. Never deletes or moves anything.
+"""`crate upgrades`: pair each file in "DJ Library - HD" with its old copy in
+the main "DJ Library" folder, and write a swap checklist. Never deletes or moves anything.
 
 Rekordbox's Relocate only works between files of the same format (an MP3 can't be relocated to
 AIFF or WAV), so for a format change the checklist says what to re-create on the HQ copy."""
@@ -16,8 +16,8 @@ from .matching import Matcher
 def match_upgrades(tracks: list[Track], config, cache=None) -> list[dict]:
     m = config.section("matching")
     hi, lo = float(m.get("match_threshold", 0.85)), float(m.get("review_threshold", 0.6))
-    hq = [t for t in tracks if t.folder == "hq"]
-    old = [t for t in tracks if t.folder == "initial"]
+    hq = [t for t in tracks if t.folder == "hd"]
+    old = [t for t in tracks if t.folder == "main"]
     matcher = Matcher([(t.parsed, t) for t in old])
     seen = cache.all("upgrades_seen") if cache else {}
     rows = []

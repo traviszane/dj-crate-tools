@@ -12,3 +12,10 @@
 {"a": {"artist": "Fisher", "title": "Losing It"}, "b": {"artist": "FISHER", "title": "Losing It (Extended Mix)"}, "expected": "match"}
 {"a": {"artist": "Fred again.., Brian Eno", "title": "Cmon"}, "b": {"artist": "Fred again..", "title": "Cmon"}, "expected": "match"}
 {"a": {"artist": "Disclosure", "title": "Latch"}, "b": {"artist": "Disclosure", "title": "Help Me Lose My Mind"}, "expected": "different"}
+{"a": {"artist": "Heatwave", "title": "Turn Around"}, "b": {"artist": "Phats & Small, Toney Lee", "title": "Turn Around - Radio Edit"}, "expected": "different"}
+{"a": {"artist": "Nathan Alzon", "title": "Move Your Body"}, "b": {"artist": "Frankie Knuckles", "title": "Move Your Body"}, "expected": "different"}
+{"a": {"artist": "Winkar", "title": "You & I"}, "b": {"artist": "wes mills", "title": "you and i"}, "expected": "different"}
+{"a": {"artist": "Painted Dunes", "title": "Let You Go"}, "b": {"artist": "Diplo, TSHA, Kareen Lomax", "title": "Let You Go"}, "expected": "different"}
+{"a": {"artist": "Heatwave", "title": "The Groove Line"}, "b": {"artist": "PAWSA", "title": "The Groovy Cat"}, "expected": "different"}
+{"a": {"artist": "Diplo, TSHA", "title": "Let You Go"}, "b": {"artist": "TSHA", "title": "Let You Go (Extended Mix)"}, "expected": "match"}
+{"a": {"artist": "", "title": "Let You Go"}, "b": {"artist": "Diplo", "title": "Let You Go"}, "expected": "maybe"}

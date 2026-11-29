@@ -20,12 +20,14 @@ cp .env.example .env      # then paste your keys into .env yourself
 brew install ffmpeg       # needed by crate audit
 ```
 
-Put your folder paths in `private/local.toml` (gitignored):
+Put your folder paths in `private/local.toml` (gitignored). The main folder holds everything you
+have; the HD folder holds clean WAV/AIFF/FLAC/320 copies you buy later. Subfolders (such as dated
+imports like `2026_04_21 Import`) are scanned too. Files and folders are never moved, renamed or reorganized.
 
 ```toml
 [library]
-initial_folder = "/Users/you/Music/DJ Library - Initial"
-hq_folder = "/Users/you/Music/DJ Library - HQ Purchased"
+main_folder = "/Users/you/Music/DJ Library"
+hd_folder = "/Users/you/Music/DJ Library - HD"
 ```
 
 Export your Rekordbox library (File > Export Collection in xml format) to `private/rekordbox.xml`.
@@ -50,7 +52,9 @@ or Rating >= 4 AND Genre is "Latin / Afro".
 ## Writing tags safely
 
 `crate tag --write` backs up each file's tags to `private/backups/tags/` first, never touches WAV files, and
-keeps fields you filled in unless `--overwrite` names them. Then in Rekordbox select the tracks > right-click >
+keeps fields you filled in unless `--overwrite` names them (or `[tagging] overwrite` in
+`private/local.toml`). When Genre is replaced by a bucket, the old genre is kept in Comments as a
+hashtag (`J-Pop` becomes `#j-pop`), so nothing is lost. Then in Rekordbox select the tracks > right-click >
 Reload Tag. Cue points and beatgrids are stored by Rekordbox and are not affected. `crate restore-tags --all` undoes it.
 
 ## Import the playlists (playlists only)

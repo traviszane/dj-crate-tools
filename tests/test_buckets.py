@@ -41,5 +41,5 @@ def test_collect_tags_order_and_existing_genre():
 
 
 def test_hashtags():
-    assert hashtag("Melodic House & Techno") == "#melodichouseandtechno"
+    assert hashtag("Melodic House & Techno") == "#melodic-house-and-techno"
     assert hashtag("Japan", "from-") == "#from-japan"

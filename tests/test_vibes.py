@@ -10,7 +10,7 @@ from conftest import write_config
 
 
 def result(needs_ai=False):
-    return {"status": "matched", "bucket": "House / Dance", "genre_tags": ["#deephouse"], "year": 2000,
+    return {"status": "matched", "bucket": "House / Dance", "genre_tags": ["#deep-house"], "year": 2000,
             "origin": {"country": "", "language": "", "confidence": "low", "needs_ai": needs_ai,
                        "clues": [{"source": "isrc", "country": "US", "language": "", "weight": 1.5, "detail": "US"}]}}
 

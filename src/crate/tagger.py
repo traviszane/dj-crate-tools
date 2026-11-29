@@ -152,11 +152,17 @@ def plan_track(t: Track, result: dict, vibe: dict | None, state: dict, buckets: 
     """Return {"set": {field: value}, "kept": {field: (yours, ours)}, "tags": [...]}."""
     prev = state.get("written", {})
     origin = final_origin(result, vibe)
-    tags = list(result.get("genre_tags", [])) + origin.hashtags()
+    # The genre the file had before (not a bucket, not our own earlier write) is kept as hashtags,
+    # so replacing Genre with a bucket never loses information.
+    original = list(prev.get("original_genre_tags", []))
+    if t.genre and not buckets.is_bucket(t.genre) and t.genre != prev.get("genre"):
+        original += [hashtag(g) for g in re.split(r"\s*[/,;]\s*", t.genre) if hashtag(g)]
+    original = list(dict.fromkeys(original))
+    tags = original + list(result.get("genre_tags", [])) + origin.hashtags()
     if vibe:
         tags += [hashtag(v) for v in vibe.get("vibes", []) if hashtag(v)]
     tags = list(dict.fromkeys(tags))
-    plan: dict = {"set": {}, "kept": {}, "tags": tags, "origin": origin.to_dict()}
+    plan: dict = {"set": {}, "kept": {}, "tags": tags, "origin": origin.to_dict(), "original_genre_tags": original}
 
     def propose(field: str, current, value, user_value_ok) -> None:
         if value in (None, "", 0) or current == value:
@@ -226,6 +232,7 @@ def apply_plan(tracks: list[Track], plans: dict[str, dict], config, cache: Cache
         written = dict(state.get("written", {}))
         written.update({k: v for k, v in plan["set"].items() if k != "comments"})
         written["tags"] = plan["tags"]
+        written["original_genre_tags"] = plan.get("original_genre_tags", [])
         cache.set("write_state", t.key, {"written": written, "time": time.strftime("%Y-%m-%d %H:%M")})
         stats["written"] += 1
     return stats

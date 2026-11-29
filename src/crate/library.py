@@ -31,7 +31,7 @@ class Track:
     year: int = 0
     isrc: str = ""
     path: str = ""  # local audio file, if any
-    folder: str = ""  # "initial", "hq" or "" (outside the scanned folders)
+    folder: str = ""  # "main", "hd" or "" (outside the scanned folders)
     in_rekordbox: bool = False
     rb_id: str = ""
     rating: int = 0  # 0-5 stars, the owner's own rating

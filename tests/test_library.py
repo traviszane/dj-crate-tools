@@ -18,12 +18,12 @@ def test_library_merges_rekordbox_and_folders(project, config, cache):
     p = build_scene(project)
     lib = load_library(config, cache)
     by_path = {t.path: t for t in lib}
-    assert len(lib) == 7  # 4 Rekordbox (all in Initial) + 1 folder-only + 2 HQ
+    assert len(lib) == 7  # 4 Rekordbox (all in the main folder) + 1 folder-only + 2 HQ
     rain = by_path[str(p["rain"])]
-    assert rain.in_rekordbox and rain.folder == "initial" and rain.kind == "wav"
+    assert rain.in_rekordbox and rain.folder == "main" and rain.kind == "wav"
     utada = by_path[str(p["utada"])]
     assert not utada.in_rekordbox and utada.artist == "宇多田ヒカル" and utada.bitrate == 320
-    assert by_path[str(p["rain_hq"])].folder == "hq"
+    assert by_path[str(p["rain_hq"])].folder == "hd"
 
 
 def test_file_tags_and_filename_fallback(tmp_path):
@@ -61,3 +61,15 @@ def test_database_rows_convert(project):
     t = content_to_track(Row(), {"7": ["Peak"]})
     assert (t.key, t.rating, t.play_count, t.bpm, t.playlists) == ("rb:7", 3, 9, 124.0, ["Peak"])
     assert (t.hot_cues, t.memory_cues, t.loops) == (1, 1, 1)
+
+
+def test_dated_import_subfolders_scanned_recursively_and_untouched(project, config, cache):
+    main = project.resolve() / "music" / "main"
+    a = fake_mp3(main / "2026_04_21 Import" / "Artist A - Song A.mp3")
+    b = fake_mp3(main / "2026_05_02 Import" / "Deeper" / "Artist B - Song B.mp3")
+    tree_before = sorted(str(p) for p in main.rglob("*"))
+    lib = load_library(config, cache)
+    assert {t.path for t in lib} == {str(a), str(b)}
+    assert all(t.folder == "main" for t in lib)
+    assert {t.title for t in lib} == {"Song A", "Song B"}
+    assert sorted(str(p) for p in main.rglob("*")) == tree_before

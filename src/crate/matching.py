@@ -171,6 +171,9 @@ def score(a: Parsed, b: Parsed, review_cap: float = 0.75) -> float:
     total = 0.5 * t + 0.35 * ar + 0.15 * m
     if t < 0.6:
         total *= t
+    if a.artist and b.artist and ar < 0.5:
+        # Same or similar title by someone else entirely: a different record (or a cover).
+        total = min(total, 0.5)
     if m < 0.8:
         if not a.plain and not b.plain:
             # Two different remixes are different records.

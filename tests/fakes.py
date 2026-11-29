@@ -236,23 +236,23 @@ def sp_track(i, name, artist, isrc=None):
 
 def build_scene(project: Path) -> dict:
     """Two folders + a Rekordbox export:
-    Initial: Kerri Chandler - Rain.wav        (cutoff 16 kHz; RB id 1, 12 plays, 4*, 2 hot cues + loop, "Deep")
+    Main:    Kerri Chandler - Rain.wav        (cutoff 16 kHz; RB id 1, 12 plays, 4*, 2 hot cues + loop, "Deep")
              Fisher - Losing It (Extended Mix).mp3  (128 kbps; RB id 2, 6 plays, unrated, "Peak")
              Bad Bunny - Titi Me Pregunto.wav (full band; RB id 3, 1 play, 5*)
              Disclosure - Latch.wav           (cutoff 17.5 kHz; RB id 4, never played, "Peak")
              Hikaru Utada - First Love.mp3    (320 kbps, tagged, not in Rekordbox)
-    HQ:      Kerri Chandler - Rain.flac       (format change -> no Relocate)
+    HD:      Kerri Chandler - Rain.flac       (format change -> no Relocate)
              Disclosure - Latch.wav           (same format -> Relocate)"""
     root = project.resolve()
-    ini, hq = root / "music" / "initial", root / "music" / "hq"
+    ini, hd = root / "music" / "main", root / "music" / "hd"
     p = {
         "rain": noise_wav(ini / "Kerri Chandler - Rain.wav", 16.0, seed=1),
         "fisher": fake_mp3(ini / "Fisher - Losing It (Extended Mix).mp3", 128),
         "bunny": noise_wav(ini / "Bad Bunny - Titi Me Pregunto.wav", None, seed=2),
         "latch": noise_wav(ini / "Disclosure - Latch.wav", 17.5, seed=3),
         "utada": fake_mp3(ini / "Hikaru Utada - First Love.mp3", 320),
-        "rain_hq": fake_flac(hq / "Kerri Chandler - Rain.flac"),
-        "latch_hq": noise_wav(hq / "Disclosure - Latch.wav", None, seed=4),
+        "rain_hq": fake_flac(hd / "Kerri Chandler - Rain.flac"),
+        "latch_hq": noise_wav(hd / "Disclosure - Latch.wav", None, seed=4),
     }
     tag_mp3(p["utada"], artist="宇多田ヒカル", title="First Love", genre="J-Pop")
     tag_mp3(p["fisher"], artist="Fisher", title="Losing It (Extended Mix)", genre="Tech House")

@@ -54,7 +54,7 @@ def test_grade_prefixes():
 
 
 def test_audit_wav_files_and_cache(project, config, cache):
-    ini = project.resolve() / "music" / "initial"
+    ini = project.resolve() / "music" / "main"
     files = [noise_wav(ini / "a.wav", 16.0), noise_wav(ini / "b.wav", 17.5, seed=2),
              noise_wav(ini / "c.wav", None, seed=3), fake_mp3(ini / "low.mp3", 128)]
     results = audit_paths(files, config, cache)
@@ -77,7 +77,7 @@ def test_audit_wav_files_and_cache(project, config, cache):
 
 
 def test_audit_needs_ffmpeg_for_mp3(project, config, cache):
-    mp3 = fake_mp3(project / "music" / "initial" / "x.mp3", 320)
+    mp3 = fake_mp3(project / "music" / "main" / "x.mp3", 320)
     with pytest.raises(quality.FfmpegMissing):
         audit_paths([mp3], config, cache)
 
@@ -87,15 +87,25 @@ def test_audit_mp3_with_decoder(project, config, cache, monkeypatch):
     monkeypatch.setattr(quality, "ffmpeg_path", lambda: "/usr/bin/ffmpeg")
     wav = noise_wav(project / "src.wav", 16.0)
     monkeypatch.setattr(quality, "decode", lambda path, start, seconds, sr: quality._read_wav(wav, 0, seconds))
-    mp3 = fake_mp3(project / "music" / "initial" / "fake320.mp3", 320)
+    mp3 = fake_mp3(project / "music" / "main" / "fake320.mp3", 320)
     r = audit_paths([mp3], config, cache)[str(mp3)]
     assert (r["bitrate"], r["grade"]) == (320, "Likely transcode")
 
 
 def test_report_html_and_csv(project, config, cache):
-    f = noise_wav(project / "music" / "initial" / "a.wav", 16.0)
+    f = noise_wav(project / "music" / "main" / "a.wav", 16.0)
     rows = list(audit_paths([f], config, cache).values())
     html, csv_path = write_report(rows, config, "t")
     assert "Likely transcode" in html.read_text() and "sortable" in html.read_text()
     assert list(csv.DictReader(csv_path.open()))[0]["grade"] == "Likely transcode"
     assert html.parent == project / "private" / "output"
+
+
+def test_threshold_change_regrades_cache_without_decoding(project, config, cache, monkeypatch):
+    f = noise_wav(project / "music" / "main" / "wall.wav", 19.2)
+    first = audit_paths([f], config, cache)[str(f)]
+    assert first["grade"] == "Suspect: check manually"  # repo quality.toml: True 320 from 19.5 kHz
+    monkeypatch.setattr(quality, "audit_file", lambda *a, **k: (_ for _ in ()).throw(AssertionError("decoded")))
+    looser = {"grades": {"transcode_below_khz": 16.5, "true_above_khz": 19.0, "min_lossy_kbps": 315}}
+    assert quality.cached_result(cache, f, looser)["grade"] == "Lossless"
+    assert quality.cached_result(cache, f, config.settings("quality"))["grade"] == "Suspect: check manually"

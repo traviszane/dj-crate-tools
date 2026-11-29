@@ -176,12 +176,22 @@ def _stamp(path: Path) -> str:
     return f"{st.st_size}:{st.st_mtime_ns}"
 
 
-def cached_result(cache, path: str | Path) -> dict | None:
+def regrade(result: dict, rules: dict) -> dict:
+    """Re-apply the current quality.toml thresholds to a cached measurement (no decoding), so
+    changing a threshold takes effect at once."""
+    if result.get("grade") == "Unreadable" and result.get("cutoff_khz") is None:
+        return result
+    return {**result, "grade": grade(result.get("kind", ""), int(result.get("bitrate") or 0),
+                                     result.get("cutoff_khz"), rules)}
+
+
+def cached_result(cache, path: str | Path, rules: dict | None = None) -> dict | None:
+    """The cached audit of an unchanged file, regraded with `rules` (quality.toml) if given."""
     p = Path(path)
     hit = cache.get("audit", str(p))
-    if not hit or not p.exists():
+    if not hit or not p.exists() or hit.get("stamp") != _stamp(p):
         return None
-    return hit["result"] if hit.get("stamp") == _stamp(p) else None
+    return regrade(hit["result"], rules) if rules else hit["result"]
 
 
 def audit_paths(paths: list[Path], config: Config, cache, label: str = "audit") -> dict[str, dict]:
@@ -191,7 +201,7 @@ def audit_paths(paths: list[Path], config: Config, cache, label: str = "audit") 
     results: dict[str, dict] = {}
     todo = []
     for p in paths:
-        hit = cached_result(cache, p)
+        hit = cached_result(cache, p, config.settings("quality"))
         if hit:
             results[str(p)] = hit
         elif p.exists():

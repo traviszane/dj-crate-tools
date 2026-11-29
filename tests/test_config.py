@@ -21,19 +21,19 @@ def test_repo_settings_files_have_the_owner_buckets():
     assert names == ["House / Dance", "Hip-Hop / R&B", "Pop / Open Format", "Latin / Afro", "Rock / Indie",
                      "Electronic / Bass", "Chill / Downtempo", "Throwbacks / Classics"]
     q = config.settings("quality")["grades"]
-    assert (q["transcode_below_khz"], q["true_above_khz"]) == (16.5, 19.0)
+    assert (q["transcode_below_khz"], q["true_above_khz"]) == (16.5, 19.5)
 
 
 def test_app_config_env_and_relative_paths(project):
     config = load_config()
     assert config.root == project
     assert config.path("output") == project / "private" / "output"
-    assert config.folders()["initial"] == project / "music" / "initial"
+    assert config.folders()["main"] == project / "music" / "main"
 
 
 def test_private_local_toml_overrides(project):
-    (project / "private" / "local.toml").write_text('[library]\nhq_folder = "/tmp/elsewhere"\n')
-    assert str(load_config().folders()["hq"]) == "/tmp/elsewhere"
+    (project / "private" / "local.toml").write_text('[library]\nhd_folder = "/tmp/elsewhere"\n')
+    assert str(load_config().folders()["hd"]) == "/tmp/elsewhere"
     assert load_config().section("library")["source"] == "xml"  # rest of the section kept
 
 

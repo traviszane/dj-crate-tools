@@ -38,7 +38,7 @@ def test_full_run_results(scene, config, cache):
     rain = by[str(p["rain"])]
     assert rain["status"] == "matched" and rain["bucket"] == "House / Dance"
     assert rain["label"] == "Madhouse Records" and rain["year"] == 1998
-    assert "#deephouse" in rain["genre_tags"]
+    assert "#deep-house" in rain["genre_tags"]
     utada = by[str(p["utada"])]
     assert utada["bucket"] == "Throwbacks / Classics"  # 1999 pop and utada["origin"]["country"] == "JP"
     assert utada["origin"]["language"] == "jpn" and utada["origin"]["confidence"] == "high"
@@ -101,7 +101,7 @@ def test_source_errors_are_retried_next_run(scene, config, cache):
 # --- never overwrite my fields --------------------------------------------------------------
 
 RESULT = {"status": "matched", "bucket": "House / Dance", "label": "New Label", "year": 2001, "isrc": "USX",
-          "genre_tags": ["#deephouse"], "origin": {"country": "US", "language": "eng", "confidence": "high",
+          "genre_tags": ["#deep-house"], "origin": {"country": "US", "language": "eng", "confidence": "high",
                                                   "clues": [], "agreed": [], "needs_ai": False}}
 
 
@@ -109,7 +109,7 @@ def test_fills_empty_fields_only(config):
     t = Track(key="k", genre="", label="", year=0, comments="")
     plan = plan_track(t, RESULT, None, {}, buckets(config), set())
     assert plan["set"]["genre"] == "House / Dance" and plan["set"]["label"] == "New Label"
-    assert plan["set"]["comments"] == "#deephouse #from-usa #lang-english"
+    assert plan["set"]["comments"] == "#deep-house #from-usa #lang-english"
 
 
 def test_keeps_my_values_unless_overwrite(config):
@@ -146,8 +146,8 @@ def test_needs_review_writes_no_metadata(config):
 
 
 def test_comment_merge_replaces_only_our_old_tags():
-    text = merge_comments("great tune #deephouse #mine", ["#deephouse"], ["#techhouse", "#mine"])
-    assert text == "great tune #mine #techhouse"
+    text = merge_comments("great tune #deep-house #mine", ["#deep-house"], ["#tech-house", "#mine"])
+    assert text == "great tune #mine #tech-house"
 
 
 # --- writing, backups, WAV ----------------------------------------------------------------------
@@ -213,3 +213,34 @@ def test_cli_dry_run_writes_nothing_and_warns_about_wav(scene, config, cache, mo
     assert "WARNING: 4 WAV files" in out and "Dry run" in out
     assert p["utada"].read_bytes() == before
     assert list((config.path("backups")).glob("rekordbox-*.xml"))  # export backed up first
+
+
+def test_overwritten_genre_is_kept_as_hashtag(config):
+    t = Track(key="k", genre="J-Pop / City Pop", comments="love it")
+    plan = plan_track(t, RESULT, None, {}, buckets(config), {"genre"})
+    assert plan["set"]["genre"] == "House / Dance"
+    assert plan["set"]["comments"].startswith("love it #j-pop #city-pop ")
+    # Next run: Genre now holds the bucket, and the old genre hashtags stay in Comments.
+    state = {"written": {"genre": "House / Dance", "tags": plan["tags"],
+                         "original_genre_tags": plan["original_genre_tags"]}}
+    again = Track(key="k", genre="House / Dance", comments=plan["set"]["comments"])
+    plan2 = plan_track(again, RESULT, None, state, buckets(config), {"genre"})
+    assert "comments" not in plan2["set"] or "#j-pop" in plan2["set"]["comments"]
+
+
+def test_default_overwrite_from_config(project, config, cache, monkeypatch, capsys):
+    from crate import cli
+
+    (project / "private" / "local.toml").write_text('[tagging]\noverwrite = ["genre"]\n')
+    seen = {}
+    real = plan_track
+
+    def spy(t, result, vibe, state, b, overwrite):
+        seen["overwrite"] = overwrite
+        return real(t, result, vibe, state, b, overwrite)
+
+    monkeypatch.setattr("crate.tagger.plan_track", spy)
+    monkeypatch.setattr("crate.http.Http", lambda config, cache=None: FakeHttp(standard_routes(LOOKUP_DB), cache))
+    build_scene(project)
+    assert cli.main(["tag"]) == 0 and seen["overwrite"] == {"genre"}
+    assert cli.main(["tag", "--overwrite", ""]) == 0 and seen["overwrite"] == set()

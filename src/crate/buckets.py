@@ -10,8 +10,9 @@ from .matching import fold
 
 
 def hashtag(text: str, prefix: str = "") -> str:
-    """'Melodic House & Techno' -> '#melodichouseandtechno'; with prefix 'from-': '#from-japan'."""
-    slug = re.sub(r"\s+", "", fold(text))
+    """'Melodic House & Techno' -> '#melodic-house-and-techno', 'J-Pop' -> '#j-pop';
+    with prefix 'from-': '#from-japan'."""
+    slug = re.sub(r"\s+", "-", fold(text))
     return f"#{prefix}{slug}" if slug else ""
 
 

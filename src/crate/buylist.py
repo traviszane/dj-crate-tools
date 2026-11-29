@@ -90,13 +90,13 @@ def collect(sources: list[str], config, library: list[Track], rules: Rules, spot
     hi, lo = float(m.get("match_threshold", 0.85)), float(m.get("review_threshold", 0.6))
     local = [t for t in library if t.path]
     matcher = Matcher([(t.parsed, t) for t in local])
-    hq = Matcher([(t.parsed, t) for t in local if t.folder == "hq"])
+    hq = Matcher([(t.parsed, t) for t in local if t.folder == "hd"])
     entries: list[Entry] = []
     notes: list[str] = []
 
     def local_entry(t: Track, src: str, reason: str, grade_filter=None) -> Entry:
         e = Entry(track=t, source=src, copies=[(1.0, t)], reasons=[reason], grade_filter=grade_filter)
-        if t.folder != "hq":  # an HQ copy may already be bought
+        if t.folder != "hd":  # an HQ copy may already be bought
             e.copies += [(x.score, x.item) for x in hq.best(t.parsed, 2) if x.score >= hi]
         return e
 
@@ -134,8 +134,8 @@ def collect(sources: list[str], config, library: list[Track], rules: Rules, spot
     return entries, notes
 
 
-def grade_of(path: str, grades: dict[str, dict], cache) -> str:
-    r = grades.get(path) or cached_result(cache, path)
+def grade_of(path: str, grades: dict[str, dict], cache, rules: dict | None = None) -> str:
+    r = grades.get(path) or cached_result(cache, path, rules)
     return r["grade"] if r else ""
 
 
@@ -163,7 +163,7 @@ def build(sources: list[str], config, cache, rules: Rules | None = None, spotify
         t = e.track
         best_copy, best_grade, best_rank = None, "", -1
         for score, c in e.copies:
-            g = grade_of(c.path, grades, cache) if c.path else ""
+            g = grade_of(c.path, grades, cache, config.settings("quality")) if c.path else ""
             rank = RANK.get(g, 0) if g else 0.5
             if rank > best_rank:
                 best_copy, best_grade, best_rank = (score, c), g, rank
