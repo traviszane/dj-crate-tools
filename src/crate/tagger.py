@@ -27,8 +27,13 @@ OVERWRITABLE = {"genre", "label", "year", "rating", "isrc"}
 _HASHTAG = re.compile(r"(?<!\S)#[\w\-]+")
 
 
+# Bump when lookup/analysis logic changes, so every track is looked up again (HTTP responses
+# stay cached, so unchanged queries cost nothing).
+ANALYSIS_VERSION = "2"
+
+
 def fingerprint(t: Track) -> str:
-    raw = "|".join([t.artist, t.title, t.mix, t.remixer, t.isrc, t.path])
+    raw = "|".join([ANALYSIS_VERSION, t.artist, t.title, t.mix, t.remixer, t.isrc, t.path])
     return hashlib.sha1(raw.encode()).hexdigest()
 
 

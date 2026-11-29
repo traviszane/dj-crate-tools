@@ -38,3 +38,21 @@ def test_lastfm_tags(project, cache, monkeypatch):
     r = lastfm(http, "Bad Bunny", "Titi Me Pregunto")
     assert r["tags"] == ["reggaeton", "latin"] and r["score"] >= 0.85
     assert lastfm(http, "Bad Bunny", "Unknown Song") is None
+
+
+def test_primary_artist_for_searches():
+    from crate.sources import primary_artist
+
+    assert primary_artist("Fred again.., I. JORDAN") == "Fred again.."
+    assert primary_artist("CLIPZ, Jaykae, Ms Banks, ") == "CLIPZ"
+    assert primary_artist("Disclosure feat. Sam Smith") == "Disclosure"
+    assert primary_artist("Above & Beyond") == "Above & Beyond"
+    assert primary_artist("Skrillex x Fred again..") == "Skrillex"
+
+
+def test_lastfm_entry_without_tags_is_weak(project, cache, monkeypatch):
+    monkeypatch.setenv("LASTFM_API_KEY", "test")
+    http = FakeHttp(lambda url, params: {"track": {"name": params["track"], "artist": {"name": params["artist"]},
+                                                   "toptags": {"tag": []}}}, cache)
+    r = lastfm(http, "Anyone", "Anything")
+    assert r["score"] <= 0.75  # never "matched" on Last.fm's say-so alone

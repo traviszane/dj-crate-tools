@@ -17,6 +17,15 @@ LASTFM = "https://ws.audioscrobbler.com/2.0/"
 _LUCENE = re.compile(r'([+\-!(){}\[\]^"~*?:\\/]|&&|\|\|)')
 
 
+def primary_artist(artist: str) -> str:
+    """'Fred again.., I. JORDAN' -> 'Fred again..'; 'CLIPZ, Jaykae, ' -> 'CLIPZ'; drops feat.;
+    keeps 'Above & Beyond' whole."""
+    main = _FEAT.split(artist or "", maxsplit=1)[0]
+    # Not split on "&"/"and": names like "Above & Beyond" are one act.
+    parts = [p.strip() for p in re.split(r"\s*(?:,|;|/|\sx\s|\svs\.?\s)\s*", main, flags=re.I) if p.strip()]
+    return parts[0] if parts else (artist or "").strip()
+
+
 def _q(text: str) -> str:
     return _LUCENE.sub(r"\\\1", text or "")
 
@@ -41,7 +50,7 @@ def musicbrainz(http, artist: str, title: str, mix: str = "", isrc: str = "") ->
     if not recs:
         q = f'recording:"{_q(want.title)}"'
         if want.artist:
-            q += f' AND artist:"{_q(want.artist)}"'
+            q += f' AND artist:"{_q(primary_artist(artist))}"'
         data = http.get_json(f"{MB}/recording", {"query": q, "fmt": "json", "limit": 5}, cache_ns="mb")
         recs = data.get("recordings", []) or []
     best, best_score = None, 0.0
@@ -109,7 +118,7 @@ def discogs(http, artist: str, title: str, mix: str = "") -> dict | None:
         return None
     data = http.get_json(
         f"{DISCOGS}/database/search",
-        {"type": "release", "artist": _FEAT.split(artist, maxsplit=1)[0], "track": parse(artist, title, mix).title, "per_page": 5},
+        {"type": "release", "artist": primary_artist(artist), "track": parse(artist, title, mix).title, "per_page": 5},
         headers={"Authorization": f"Discogs token={token}"},
         cache_ns="discogs",
     )
@@ -151,7 +160,7 @@ def lastfm(http, artist: str, title: str, mix: str = "") -> dict | None:
         return None
     data = http.get_json(
         LASTFM,
-        {"method": "track.getInfo", "artist": artist, "track": title, "autocorrect": 1,
+        {"method": "track.getInfo", "artist": primary_artist(artist), "track": title, "autocorrect": 1,
          "api_key": key, "format": "json"},
         cache_ns="lastfm",
     )
@@ -161,6 +170,10 @@ def lastfm(http, artist: str, title: str, mix: str = "") -> dict | None:
     cand_artist = (t.get("artist") or {}).get("name", "") if isinstance(t.get("artist"), dict) else str(t.get("artist", ""))
     s = score(parse(artist, title, mix), parse(cand_artist, t.get("name", ""), mix))
     tags = [x.get("name", "") for x in ((t.get("toptags") or {}).get("tag") or []) if x.get("name")]
+    if not tags:
+        # Last.fm returns an entry for almost any artist/title it has seen scrobbled, so an
+        # entry with no community tags is weak evidence: at most "needs review" on its own.
+        s = min(s, 0.75)
     return {
         "source": "lastfm",
         "artist": cand_artist,
