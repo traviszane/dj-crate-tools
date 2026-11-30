@@ -1,0 +1,405 @@
+"""`crate app`: a local review app in your browser. Run: crate app  (or: make app)
+
+It shows the whole library with what each track has now next to what OCDJ proposes, lets you
+make decisions (accept or reject a match, choose a bin, fix country/language, skip a track,
+map a genre to a bin), and runs the lookups, audit, vibes, playlists and the tag write from
+buttons. Nothing is written to a file until you confirm a write in the app.
+
+Safety: the server listens on 127.0.0.1 only, checks the Host header, and every change needs a
+per-session token that only the app page knows, so other websites can't drive it."""
+
+from __future__ import annotations
+
+import json
+import re
+import secrets
+import threading
+import time
+import traceback
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlparse
+
+from .cache import open_cache
+from .config import load_config
+from .origin import COUNTRY_NAMES, LANGUAGE_NAMES
+
+APP_HTML = Path(__file__).parent / "app" / "index.html"
+STATUS_ORDER = ["needs_review", "not_found", "rejected", "matched", "not_looked_up"]
+
+
+class App:
+    """State shared by request threads. Each request opens its own SQLite connection."""
+
+    def __init__(self, config_path: str | None = None):
+        self.config_path = config_path
+        self.token = secrets.token_urlsafe(24)
+        self.lock = threading.Lock()
+        self._tracks = None
+        self.job: dict = {"name": "", "running": False, "done": 0, "total": 0, "message": "", "error": "",
+                          "finished_at": 0, "result": None}
+        self._stop = False
+
+    # --- context -------------------------------------------------------------------------
+    def config(self):
+        return load_config(self.config_path)
+
+    def tracks(self, config, cache, refresh: bool = False):
+        from .library import load_library
+
+        with self.lock:
+            if self._tracks is None or refresh:
+                self._tracks = load_library(config, cache)
+            return self._tracks
+
+    def invalidate(self):
+        with self.lock:
+            self._tracks = None
+
+    # --- library ---------------------------------------------------------------------------
+    def library(self) -> dict:
+        from .buckets import Buckets
+        from .quality import cached_result
+        from .tagger import plan_track, results_for
+
+        config = self.config()
+        cache = open_cache(config)
+        try:
+            tracks = self.tracks(config, cache)
+            results = results_for(tracks, cache, config)
+            buckets = Buckets(config.settings("buckets"))
+            overwrite = set(config.section("tagging").get("overwrite", []))
+            qrules = config.settings("quality")
+            rows, unmapped = [], {}
+            for t in tracks:
+                r = results.get(t.key)
+                vibe = cache.get("vibes", t.key)
+                state = cache.get("write_state", t.key, {"written": {}})
+                audit = cached_result(cache, t.path, qrules) if t.path else None
+                row = {
+                    "key": t.key, "artist": t.artist, "title": t.title, "mix": t.mix, "path": t.path,
+                    "folder": t.folder, "in_rekordbox": t.in_rekordbox, "rating": t.rating, "plays": t.play_count,
+                    "kind": t.kind, "bitrate": t.bitrate, "wav": t.is_wav, "playlists": t.playlists,
+                    "grade": audit["grade"] if audit else "", "cutoff": audit.get("cutoff_khz") if audit else None,
+                    "current": {"genre": t.genre, "comments": t.comments, "label": t.label,
+                                "year": t.year or "", "isrc": t.isrc, "rating": t.rating or ""},
+                    "status": "not_looked_up", "confidence": 0, "bucket": "", "tags": [], "changes": {},
+                    "kept": {}, "country": "", "language": "", "origin_confidence": "", "candidates": {},
+                    "decision": cache.get("decisions", t.key) or {}, "vibes": (vibe or {}).get("vibes", []),
+                    "energy": (vibe or {}).get("energy"), "written_at": state.get("time", ""),
+                    "skip": False, "unmapped": [],
+                }
+                if r:
+                    plan = plan_track(t, r, vibe, state, buckets, overwrite)
+                    o = plan["origin"]
+                    row.update(
+                        status=r["status"], confidence=r.get("confidence", 0), bucket=r.get("bucket", ""),
+                        tags=plan["tags"], changes=plan["set"],
+                        kept={k: list(v) for k, v in plan["kept"].items()},
+                        country=o.get("country", ""), language=o.get("language", ""),
+                        origin_confidence=o.get("confidence", ""), candidates=r.get("candidates", {}),
+                        skip=bool(plan.get("skipped")), unmapped=r.get("unmapped", []),
+                    )
+                    if r.get("if_accepted") and r["status"] == "needs_review":
+                        from .tagger import bucketing
+
+                        ia = r["if_accepted"]
+                        row["if_accepted_bucket"] = bucketing(ia["genre_inputs"], ia["bucket_year"], buckets, config)["bucket"]
+                    for g in r.get("unmapped", []):
+                        unmapped[g] = unmapped.get(g, 0) + 1
+                    # Written already, but Rekordbox (or the export) doesn't show it yet.
+                    if state.get("time") and not plan["set"].keys() - {"comments"} and \
+                            set(plan["tags"]) <= set(state.get("written", {}).get("tags", [])):
+                        row["changes"] = {}
+                        row["written_pending_reload"] = t.in_rekordbox
+                rows.append(row)
+            rows.sort(key=lambda x: (x["artist"].lower(), x["title"].lower()))
+            return {
+                "rows": rows,
+                "buckets": buckets.names,
+                "unmapped": sorted(([g, n] for g, n in unmapped.items()), key=lambda x: (-x[1], x[0].lower())),
+                "countries": sorted(([c, n.replace("-", " ").title()] for c, n in COUNTRY_NAMES.items()), key=lambda x: x[1]),
+                "languages": sorted(([c, n.title()] for c, n in LANGUAGE_NAMES.items()), key=lambda x: x[1]),
+                "folders": {k: str(v) for k, v in config.folders().items()},
+                "rekordbox_export": config.resolve(config.section("library").get("rekordbox_xml", "private/rekordbox.xml")).is_file(),
+                "overwrite": sorted(overwrite),
+                "job": self.job,
+            }
+        finally:
+            cache.close()
+
+    # --- decisions ------------------------------------------------------------------------
+    def decide(self, keys: list[str], patch: dict) -> int:
+        from .tagger import DECISION_FIELDS
+
+        config = self.config()
+        cache = open_cache(config)
+        try:
+            for key in keys:
+                d = {} if patch.get("clear") else dict(cache.get("decisions", key) or {})
+                for field, value in patch.items():
+                    if field not in DECISION_FIELDS:
+                        continue
+                    if value is None or value == "" and field in ("match", "bucket"):
+                        d.pop(field, None)
+                    else:
+                        d[field] = value
+                if d:
+                    cache.set("decisions", key, d)
+                else:
+                    cache.delete("decisions", key)
+            return len(keys)
+        finally:
+            cache.close()
+
+    def map_genre(self, genre: str, bucket: str | None, ignore: bool = False) -> None:
+        """Add a genre to a bin (or to [ignore]) in buckets.toml, keeping its comments."""
+        config = self.config()
+        add_to_buckets(config.path("buckets"), genre, bucket, ignore)
+
+    # --- write ------------------------------------------------------------------------------
+    def plan_for(self, keys: list[str]):
+        from .buckets import Buckets
+        from .tagger import plan_track, results_for
+
+        config = self.config()
+        cache = open_cache(config)
+        tracks = [t for t in self.tracks(config, cache) if t.key in set(keys)]
+        results = results_for(tracks, cache, config)
+        buckets = Buckets(config.settings("buckets"))
+        overwrite = set(config.section("tagging").get("overwrite", []))
+        plans = {}
+        for t in tracks:
+            if t.key in results:
+                state = cache.get("write_state", t.key, {"written": {}})
+                plans[t.key] = plan_track(t, results[t.key], cache.get("vibes", t.key), state, buckets, overwrite)
+        return config, cache, tracks, plans
+
+    def preview(self, keys: list[str]) -> dict:
+        config, cache, tracks, plans = self.plan_for(keys)
+        try:
+            fields: dict[str, int] = {}
+            files = wav = rb = skipped = 0
+            for t in tracks:
+                p = plans.get(t.key)
+                if not p or p.get("skipped"):
+                    skipped += bool(p and p.get("skipped"))
+                    continue
+                if not p["set"]:
+                    continue
+                if t.is_wav:
+                    wav += 1
+                    continue
+                files += 1
+                rb += t.in_rekordbox
+                for f in p["set"]:
+                    fields[f] = fields.get(f, 0) + 1
+            return {"files": files, "fields": fields, "wav_skipped": wav, "in_rekordbox": rb, "skipped": skipped}
+        finally:
+            cache.close()
+
+    def write(self, keys: list[str]) -> dict:
+        from .tagger import apply_plan
+
+        config, cache, tracks, plans = self.plan_for(keys)
+        try:
+            stats = apply_plan(tracks, plans, config, cache, log=lambda *a: None)
+        finally:
+            cache.close()
+        self.invalidate()
+        return stats
+
+    # --- background jobs ----------------------------------------------------------------------
+    def start_job(self, name: str, limit: int | None = None) -> dict:
+        if self.job["running"]:
+            raise RuntimeError(f"'{self.job['name']}' is still running.")
+        if name not in JOBS:
+            raise ValueError(f"Unknown job {name!r}")
+        self._stop = False
+        self.job = {"name": name, "running": True, "done": 0, "total": 0, "message": "Starting...",
+                    "error": "", "finished_at": 0, "result": None}
+        threading.Thread(target=self._run, args=(name, limit), daemon=True).start()
+        return self.job
+
+    def stop_job(self) -> None:
+        self._stop = True
+
+    def _run(self, name: str, limit: int | None) -> None:
+        config = self.config()
+        cache = open_cache(config)
+
+        def step(done: int, total: int) -> None:
+            self.job.update(done=done, total=total)
+
+        try:
+            self.job["result"] = JOBS[name](self, config, cache, limit, step, lambda: self._stop)
+            self.job["message"] = "Stopped. Progress is saved." if self._stop else "Done."
+        except Exception as exc:  # noqa: BLE001 - shown in the app
+            self.job["error"] = f"{type(exc).__name__}: {exc}"
+            self.job["message"] = "Failed."
+            traceback.print_exc()
+        finally:
+            cache.close()
+            self.invalidate()
+            self.job.update(running=False, finished_at=time.time())
+
+
+def _job_tag(app: App, config, cache, limit, step, stop):
+    from .http import Http
+    from .tagger import backup_rekordbox_export, process
+    from .vibes import queue_order
+
+    backup_rekordbox_export(config)
+    tracks = app.tracks(config, cache, refresh=True)
+    app.job["message"] = "Looking up new or changed tracks (MusicBrainz allows 1 request/second)..."
+    done = process(queue_order(tracks), config, cache, Http(config, cache), limit=limit,
+                   log=lambda *a: None, on_step=step, should_stop=stop)
+    return {"looked_up": len(done)}
+
+
+def _job_audit(app: App, config, cache, limit, step, stop):
+    import random
+
+    from .quality import ffmpeg_path, folder_files, grade_counts, audit_paths
+
+    if ffmpeg_path() is None:
+        raise RuntimeError("ffmpeg is not installed. In Terminal: brew install ffmpeg")
+    files = folder_files(config)
+    if limit and limit < len(files):
+        files = sorted(random.Random(1).sample(files, limit))
+    app.job["message"] = f"Checking {len(files)} files (already-checked files are skipped)..."
+    results = audit_paths(files, config, cache, on_step=step, should_stop=stop)
+    return grade_counts(list(results.values()))
+
+
+def _job_vibes(app: App, config, cache, limit, step, stop):
+    from .tagger import results_for
+    from .vibes import run_vibes
+
+    tracks = app.tracks(config, cache)
+    msgs: list[str] = []
+    app.job["message"] = "Asking Gemini in batches (daily cap applies)..."
+    done = run_vibes(tracks, results_for(tracks, cache, config), config, cache, limit=limit, log=msgs.append)
+    return {"tracks": len(done), "notes": msgs}
+
+
+def _job_playlists(app: App, config, cache, limit, step, stop):
+    from .cli import make_playlists
+
+    out, counts = make_playlists(config, cache, tracks=app.tracks(config, cache))
+    return {"path": str(out), "counts": counts}
+
+
+def _job_rescan(app: App, config, cache, limit, step, stop):
+    tracks = app.tracks(config, cache, refresh=True)
+    return {"tracks": len(tracks)}
+
+
+JOBS = {"tag": _job_tag, "audit": _job_audit, "vibes": _job_vibes, "playlists": _job_playlists, "rescan": _job_rescan}
+
+
+def add_to_buckets(path: Path, genre: str, bucket: str | None, ignore: bool = False) -> None:
+    """Append a genre to one bin's `genres` list (or to [ignore] tags) in buckets.toml,
+    editing the text in place so comments and layout are kept."""
+    import tomllib
+
+    text = path.read_text()
+    data = tomllib.loads(text)
+    item = json.dumps(genre.strip().lower(), ensure_ascii=False)
+    if ignore:
+        start = text.index("[ignore]")
+        key = "tags"
+    else:
+        names = [b["name"] for b in data.get("bucket", [])]
+        if bucket not in names:
+            raise ValueError(f"No bin named {bucket!r}")
+        start = text.index(f"name = {json.dumps(bucket, ensure_ascii=False)}")
+        key = "genres"
+    m = re.compile(rf"^{key}\s*=\s*\[", re.M).search(text, start)
+    end = text.index("\n]", m.end())
+    body = text[m.end():end].rstrip()
+    sep = "" if body.endswith(",") or not body.strip() else ","
+    text = text[:m.end()] + body + sep + "\n  " + item + "," + text[end:]
+    tomllib.loads(text)  # never save a broken file
+    path.write_text(text)
+
+
+class Handler(BaseHTTPRequestHandler):
+    app: App = None  # set by serve()
+
+    def log_message(self, *args):
+        pass
+
+    def _send(self, code: int, body: bytes, ctype: str) -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json(self, data, code: int = 200) -> None:
+        self._send(code, json.dumps(data, ensure_ascii=False, default=str).encode(), "application/json; charset=utf-8")
+
+    def _host_ok(self) -> bool:
+        host = (self.headers.get("Host") or "").split(":")[0]
+        return host in ("127.0.0.1", "localhost")
+
+    def do_GET(self):  # noqa: N802
+        if not self._host_ok():
+            return self._send(403, b"Forbidden", "text/plain")
+        path = urlparse(self.path).path
+        if path in ("/", "/index.html"):
+            html = APP_HTML.read_text().replace("__OCDJ_TOKEN__", self.app.token)
+            return self._send(200, html.encode(), "text/html; charset=utf-8")
+        if path == "/favicon.ico":
+            ico = Path(__file__).resolve().parents[2] / "docs" / "favicon.ico"
+            return self._send(200, ico.read_bytes(), "image/x-icon") if ico.is_file() else self._send(404, b"", "text/plain")
+        if path == "/api/library":
+            return self._json(self.app.library())
+        if path == "/api/job":
+            return self._json(self.app.job)
+        return self._send(404, b"Not found", "text/plain")
+
+    def do_POST(self):  # noqa: N802
+        if not self._host_ok() or self.headers.get("X-OCDJ-Token") != self.app.token:
+            return self._send(403, b"Forbidden", "text/plain")
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            body = json.loads(self.rfile.read(length) or b"{}")
+            path = urlparse(self.path).path
+            if path == "/api/decide":
+                return self._json({"updated": self.app.decide(body["keys"], body.get("patch", {}))})
+            if path == "/api/map-genre":
+                self.app.map_genre(body["genre"], body.get("bucket"), bool(body.get("ignore")))
+                return self._json({"ok": True})
+            if path == "/api/preview":
+                return self._json(self.app.preview(body["keys"]))
+            if path == "/api/write":
+                return self._json(self.app.write(body["keys"]))
+            if path == "/api/run":
+                return self._json(self.app.start_job(body["job"], body.get("limit")))
+            if path == "/api/stop":
+                self.app.stop_job()
+                return self._json({"ok": True})
+            return self._send(404, b"Not found", "text/plain")
+        except Exception as exc:  # noqa: BLE001 - reported to the page
+            return self._json({"error": f"{type(exc).__name__}: {exc}"}, 400)
+
+
+def serve(port: int = 8770, open_browser: bool = True, config_path: str | None = None) -> None:
+    app = App(config_path)
+    Handler.app = app
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    url = f"http://127.0.0.1:{port}/"
+    print(f"OCDJ app running at {url}  (only on this Mac; Ctrl-C to stop)", flush=True)
+    if open_browser:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()

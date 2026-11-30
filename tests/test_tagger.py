@@ -133,9 +133,14 @@ def test_rating_only_for_unrated(config):
     assert plan_track(Track(key="k", rating=3), RESULT, vibe, state, buckets(config), set())["set"]["rating"] == 4
 
 
-def test_bucket_name_genre_can_be_updated(config):
-    t = Track(key="k", genre="Pop / Open Format")
-    assert plan_track(t, RESULT, None, {}, buckets(config), set())["set"]["genre"] == "House / Dance"
+def test_my_own_bin_is_never_replaced(config):
+    t = Track(key="k", genre="Pop / Open Format")  # a bin you picked yourself
+    for overwrite in (set(), {"genre"}):
+        plan = plan_track(t, RESULT, None, {}, buckets(config), overwrite)
+        assert "genre" not in plan["set"] and plan["kept"]["genre"] == ("Pop / Open Format", "House / Dance")
+    # A bin this tool wrote earlier may be updated.
+    state = {"written": {"genre": "Pop / Open Format"}}
+    assert plan_track(t, RESULT, None, state, buckets(config), set())["set"]["genre"] == "House / Dance"
 
 
 def test_needs_review_writes_no_metadata(config):
@@ -260,3 +265,37 @@ def test_bucket_edits_apply_without_new_lookups(scene, config, cache, monkeypatc
     assert pending(lib, cache) == []  # no new lookups needed
     r = results_for(lib, cache, cfg2)[rain.key]
     assert r["bucket"] == "Deep Stuff" and "house" in r["unmapped"]
+
+
+def test_review_decisions_win(config):
+    from crate.tagger import apply_decision
+
+    t = Track(key="k", genre="Deep House")
+    r = apply_decision(RESULT, {"bucket": "Latin / Afro", "country": "MX", "language": "spa"})
+    plan = plan_track(t, r, None, {}, buckets(config), set())
+    assert plan["set"]["genre"] == "Latin / Afro"  # chosen in the app, so written without --overwrite
+    assert "#from-mexico" in plan["tags"] and "#lang-spanish" in plan["tags"]
+    rejected = apply_decision(RESULT, {"match": "reject"})
+    plan = plan_track(Track(key="k"), rejected, None, {}, buckets(config), set())
+    assert not {"genre", "label", "year", "isrc"} & set(plan["set"])
+    skipped = plan_track(Track(key="k"), apply_decision(RESULT, {"skip": True}), None, {}, buckets(config), set())
+    assert skipped["set"] == {} and skipped["skipped"]
+    review = {**RESULT, "status": "needs_review"}
+    assert apply_decision(review, {"match": "accept"})["status"] == "matched"
+
+
+def test_accepting_a_review_match_uses_its_data(scene, config, cache, monkeypatch):
+    p, lib = scene
+    db = {k: dict(v) for k, v in LOOKUP_DB.items()}
+    db["rain"]["mb_title"] = "Rain (Atjazz Remix)"  # MusicBrainz only knows a remix: "maybe"
+    monkeypatch.delenv("DISCOGS_TOKEN")
+    monkeypatch.delenv("LASTFM_API_KEY")
+    rain = next(t for t in lib if t.path == str(p["rain"]))
+    process([rain], config, cache, FakeHttp(standard_routes(db), cache), log=lambda *a: None)
+    r = results_for([rain], cache, config)[rain.key]
+    assert r["status"] == "needs_review" and r["bucket"] == "House / Dance"  # from the file's own genre only
+    assert r["year"] == 0 and r["if_accepted"]["year"] == 1998
+    cache.set("decisions", rain.key, {"match": "accept"})
+    accepted = results_for([rain], cache, config)[rain.key]
+    assert accepted["status"] == "matched" and accepted["year"] == 1998
+    assert accepted["origin"]["country"] == "US"

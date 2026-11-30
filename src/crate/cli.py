@@ -127,14 +127,15 @@ def cmd_restore(args, config, cache) -> int:
 
 # --- playlists ------------------------------------------------------------------------------
 
-def cmd_playlists(args, config, cache) -> int:
+def make_playlists(config, cache, source=None, tracks=None):
+    """Build the playlists-only Rekordbox XML. Returns (path, counts)."""
     from .buylist import rules_from
     from .library import load_library
     from .playlists import build_groups, write_playlists_xml
     from .quality import cached_result
     from .tagger import final_origin, results_for
 
-    tracks = load_library(config, cache, source=args.source)
+    tracks = tracks if tracks is not None else load_library(config, cache, source=source)
     results = results_for(tracks, cache, config)
     rules = rules_from(config)
     info, upgrade_keys = {}, set()
@@ -150,7 +151,11 @@ def cmd_playlists(args, config, cache) -> int:
     groups = build_groups(tracks, info, config, upgrade_keys)
     out = config.path("output") / f"crate-playlists-{_stamp()}.xml"
     root = config.section("playlists").get("root_folder", "crate")
-    counts = write_playlists_xml(tracks, groups, out, root)
+    return out, write_playlists_xml(tracks, groups, out, root)
+
+
+def cmd_playlists(args, config, cache) -> int:
+    out, counts = make_playlists(config, cache, args.source)
     _say(json.dumps(counts, indent=2, ensure_ascii=False))
     _say(f"Playlists XML: {out}\nImport PLAYLISTS ONLY (see README: 'Import the playlists'). "
          "Never import the whole collection from this file.")
@@ -199,6 +204,14 @@ def cmd_buy(args, config, cache) -> int:
         import subprocess
 
         subprocess.run(["open", str(html)], check=False)
+    return 0
+
+
+def cmd_app(args, config, cache) -> int:
+    from .app import serve
+
+    cache.close()  # the app opens its own connections
+    serve(port=args.port, open_browser=not args.no_browser)
     return 0
 
 
@@ -269,6 +282,11 @@ def build_parser() -> argparse.ArgumentParser:
     b.add_argument("--no-audit", action="store_true", help="Use cached grades only")
     b.add_argument("--open", action="store_true", help="Open the HTML buy list when done")
     b.set_defaults(fn=cmd_buy)
+
+    ap = sub.add_parser("app", help="Open the review app in your browser (local only)")
+    ap.add_argument("--port", type=int, default=8770)
+    ap.add_argument("--no-browser", action="store_true", help="Don't open a browser window")
+    ap.set_defaults(fn=cmd_app)
 
     s = sub.add_parser("spotify-login", help="Log in to Spotify once (opens your browser)")
     s.set_defaults(fn=cmd_spotify_login)

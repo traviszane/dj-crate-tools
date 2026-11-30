@@ -194,7 +194,8 @@ def cached_result(cache, path: str | Path, rules: dict | None = None) -> dict | 
     return regrade(hit["result"], rules) if rules else hit["result"]
 
 
-def audit_paths(paths: list[Path], config: Config, cache, label: str = "audit") -> dict[str, dict]:
+def audit_paths(paths: list[Path], config: Config, cache, label: str = "audit", on_step=None,
+                should_stop=None) -> dict[str, dict]:
     """Audit files not already in the audit cache (with a progress bar). Returns all results."""
     from .progress import progress
 
@@ -209,10 +210,14 @@ def audit_paths(paths: list[Path], config: Config, cache, label: str = "audit") 
     if todo:
         # Without ffmpeg, decoding a non-WAV file raises FfmpegMissing on the first one that
         # needs it (low-bitrate files are graded without decoding). Finished files stay cached.
-        for p in progress(todo, label=label):
+        for i, p in enumerate(progress(todo, label=label), 1):
+            if should_stop and should_stop():
+                break
             r = audit_file(p, config)
             cache.set("audit", str(p), {"stamp": _stamp(p), "result": r})
             results[str(p)] = r
+            if on_step:
+                on_step(i, len(todo))
     return results
 
 

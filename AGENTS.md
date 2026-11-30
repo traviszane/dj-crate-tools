@@ -21,6 +21,8 @@ server. Open source for other DJs; $0 to run. See README.md for usage.
 - MusicBrainz at most 1 request/second with the configured User-Agent; cache every lookup.
 - Store links only: no scraping, no unofficial APIs. Juno Download shut down in 2026.
 - Matching lives only in `src/crate/matching.py`; add misses to `evals/examples.jsonl` first.
+- Review decisions (`decisions` in the cache) always win over lookups; `results_for(..., config)` applies them, so every command honors them.
+- `crate app` listens on 127.0.0.1 only, checks the Host header and requires its per-session token on every POST. Writes happen only from its confirm dialog. Never render track data inside inline event handlers.
 
 ## How to run
 
@@ -50,6 +52,7 @@ APP_PROVIDER=gemini .venv/bin/python -m crate.ai hello '{"name": "world"}'
 | `src/crate/config.py` | Loads `config.toml` and `.env` |
 | `src/crate/*.py` | library, matching, quality, tagger, tagio, origin, buckets, vibes, playlists, upgrades, buylist, spotify, stores, search, cli |
 | `buckets.toml` `energy.toml` `quality.toml` `buylist.toml` | Owner-editable settings |
+| `src/crate/app.py` + `src/crate/app/index.html` | `crate app`: local review app (stdlib HTTP server on 127.0.0.1, JSON API, one HTML page) |
 | `src/crate/mcp_server.py` | Local MCP server (stdio) with read-only tools |
 | `prompts/` | Prompt templates `<name>.md` with `{placeholders}` |
 | `prompts/fake/` | Canned responses for the fake provider: `<prompt_name>.json` or `.txt` |

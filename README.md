@@ -8,6 +8,7 @@ Free to run (MusicBrainz, Discogs, Last.fm, Gemini free tier). Your library data
 
 | Command | What it does |
 |---|---|
+| `crate app` | **Start here.** Opens the review app in your browser (local only): see every track's current tags next to what OCDJ proposes, filter and sort by bin, hashtag, origin, language or quality, accept or reject matches, choose bins, skip tracks, then write with a confirmation. Buttons run lookups, the audit, vibes and playlists. |
 | `crate audit [--sample N]` | Spectral check of both folders: Lossless / True 320 / Suspect / Likely transcode / Low bitrate. HTML + CSV. |
 | `crate tag [--limit N] [--vibes] [--write] [--overwrite genre,...]` | Metadata lookups, one genre bucket, #hashtags, country + language, optional Gemini vibes + energy. Dry run unless `--write`. |
 | `crate playlists` | Playlists-only Rekordbox XML (To Sort, genre buckets, HQ Upgrade List, Needs Review, By Language, By Country, Check Origin). |
@@ -44,6 +45,25 @@ Export your Rekordbox library (File > Export Collection in xml format) to `priva
   `http://127.0.0.1:8888/callback` (Spotify rejects `localhost`); choose Web API; copy the Client ID and
   View client secret. Development mode needs Premium, allows 5 users, and only reads playlists you own or
   collaborate on: copy someone else's playlist into your own first (select all > Add to playlist > New playlist).
+
+## Reviewing before anything is written
+
+`crate app` (or `make app`) opens http://127.0.0.1:8770 in your browser. Nothing leaves your Mac
+and nothing is written until you confirm.
+
+1. **Look up tracks** (button). Results are saved as it goes; you can stop any time.
+2. **Review.** Each row shows the Genre it has now and the bin it will get, the hashtags that will
+   go into Comments, origin, language and quality grade. Click a row for the full before/after,
+   the matches it found (with links) and your options. Start with the *Needs review* and *No bin* chips.
+3. **Decide.** Accept or reject a match, choose a bin, fix country or language, or skip a track.
+   Select several rows to do it in bulk. The *Unmapped genres* tab sends a genre to a bin (it
+   edits `buckets.toml` for you). Your decisions always win over lookups, in the app and in the
+   `crate` commands. A bin you set yourself (Genre already a bin name) is never replaced.
+4. **Write.** *Review & write* shows how many files and fields will change. Tags are backed up
+   first; WAV files are never written. Then in Rekordbox: select the tracks > Reload Tag.
+
+After that, in Rekordbox you can sort by the Genre column, search Comments for a hashtag
+(`#lang-spanish`), or build Intelligent Playlists on both.
 
 ## Why #hashtags in Comments
 

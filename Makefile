@@ -3,7 +3,7 @@ VENV   := .venv
 PY     := $(VENV)/bin/python
 CRATE  := $(VENV)/bin/crate
 
-.PHONY: setup test mcp eval clean audit tag playlists upgrades buy-list status
+.PHONY: setup test mcp eval clean app audit tag playlists upgrades buy-list status
 
 setup: ## Create .venv, install the project and dev tools, enable the pre-commit test hook
 	@$(PYTHON) -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else "Python 3.11+ required")'
@@ -23,6 +23,7 @@ mcp: ## Start the MCP server on stdio
 eval: ## Score the matcher against evals/examples.jsonl
 	$(PY) evals/run_eval.py
 
+app:       ; $(CRATE) app
 audit:     ; $(CRATE) audit
 tag:       ; $(CRATE) tag
 playlists: ; $(CRATE) playlists

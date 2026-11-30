@@ -29,7 +29,7 @@ _HASHTAG = re.compile(r"(?<!\S)#[\w\-]+")
 
 # Bump when lookup/analysis logic changes, so every track is looked up again (HTTP responses
 # stay cached, so unchanged queries cost nothing).
-ANALYSIS_VERSION = "3"
+ANALYSIS_VERSION = "4"
 
 
 def fingerprint(t: Track) -> str:
@@ -69,30 +69,36 @@ def analyze(t: Track, found: dict, config, buckets: Buckets, errors: list[str] |
     confidence = max(scores.values(), default=0.0)
     status = "matched" if confidence >= hi else "needs_review" if confidence >= lo else "not_found"
     trusted = {k: v for k, v in found.items() if v and v.get("score", 0) >= hi}
-
-    mb, dg = trusted.get("musicbrainz") or {}, trusted.get("discogs") or {}
-    year = mb.get("year") or dg.get("year") or 0
-    label = (dg.get("labels") or [""])[0]
-    isrc = t.isrc or (mb.get("isrcs")[0] if len(mb.get("isrcs") or []) == 1 else "")
-
-    genre_inputs = collect_tags(trusted, t.genre)
-    bucket_year = year or t.year
-    origin = combine(gather_clues(trusted, t.artist, t.title, isrc))
-    return {
+    data = _evidence(t, trusted)
+    result = {
         "status": status,
         "confidence": round(confidence, 3),
         "scores": scores,
         "candidates": {k: {x: (v or {}).get(x) for x in ("artist", "title", "url", "score")}
                        for k, v in found.items() if v},
-        "year": year,
-        "label": label,
-        "isrc": isrc,
-        "genre_inputs": [list(x) for x in genre_inputs],
-        "bucket_year": bucket_year,
-        "origin": origin.to_dict(),
+        **data,
         "errors": errors or [],
         "time": time.strftime("%Y-%m-%d %H:%M"),
-    } | bucketing(genre_inputs, bucket_year, buckets, config)
+    }
+    if status == "needs_review":
+        # What the track would get if you accept the match in the review app.
+        considered = {k: v for k, v in found.items() if v and v.get("score", 0) >= lo}
+        result["if_accepted"] = _evidence(t, considered)
+    return result | bucketing(result["genre_inputs"], result["bucket_year"], buckets, config)
+
+
+def _evidence(t: Track, sources: dict) -> dict:
+    mb, dg = sources.get("musicbrainz") or {}, sources.get("discogs") or {}
+    year = mb.get("year") or dg.get("year") or 0
+    isrc = t.isrc or (mb.get("isrcs")[0] if len(mb.get("isrcs") or []) == 1 else "")
+    return {
+        "year": year,
+        "label": (dg.get("labels") or [""])[0],
+        "isrc": isrc,
+        "genre_inputs": [list(x) for x in collect_tags(sources, t.genre)],
+        "bucket_year": year or t.year,
+        "origin": combine(gather_clues(sources, t.artist, t.title, isrc)).to_dict(),
+    }
 
 
 def bucketing(genre_inputs, year: int, buckets: Buckets, config) -> dict:
@@ -110,7 +116,7 @@ def bucketing(genre_inputs, year: int, buckets: Buckets, config) -> dict:
 
 
 def process(tracks: list[Track], config, cache: Cache, http, limit: int | None = None,
-            log=print) -> dict[str, dict]:
+            log=print, on_step=None, should_stop=None) -> dict[str, dict]:
     """Look up and analyze pending tracks; saves each result as it goes. Returns new results."""
     from .progress import progress
 
@@ -121,31 +127,69 @@ def process(tracks: list[Track], config, cache: Cache, http, limit: int | None =
     log(f"{len(tracks)} tracks, {len(todo)} new or changed to look up"
         + (f" (limited to {limit})" if limit is not None else "") + ".")
     done = {}
-    for t in progress(todo, label="tag"):
+    for i, t in enumerate(progress(todo, label="tag"), 1):
+        if should_stop and should_stop():
+            break
         found, errors = lookup(t, http)
         result = analyze(t, found, config, buckets, errors)
         cache.set("tag_state", t.key, {"fp": fingerprint(t), "result": result})
         done[t.key] = result
+        if on_step:
+            on_step(i, len(todo))
     return done
+
+
+DECISION_FIELDS = {"match", "bucket", "country", "language", "skip"}
+
+
+def apply_decision(result: dict, decision: dict | None) -> dict:
+    """Your review decisions (from `crate app`) always win over lookups:
+    match "accept"/"reject", bucket, country, language, skip (never write this track)."""
+    if not decision:
+        return result
+    r = dict(result)
+    r["decision"] = decision
+    if decision.get("match") == "reject":
+        r.update(status="rejected", label="", year=0, isrc="", bucket="", genre_tags=[], unmapped=[])
+    elif decision.get("match") == "accept":
+        r["status"] = "matched"
+    if decision.get("bucket"):
+        r["bucket"] = decision["bucket"]
+    if decision.get("country") is not None or decision.get("language") is not None:
+        o = dict(r.get("origin") or {})
+        if decision.get("country") is not None:
+            o["country"] = decision["country"]
+        if decision.get("language") is not None:
+            o["language"] = decision["language"]
+        o.update(confidence="high", needs_ai=False, agreed=["you"])
+        r["origin"] = o
+    if decision.get("skip"):
+        r["skip"] = True
+    return r
 
 
 def results_for(tracks: list[Track], cache: Cache, config=None) -> dict[str, dict]:
     """Saved results for unchanged tracks. With config, buckets are recomputed from the current
-    buckets.toml."""
+    buckets.toml and your review decisions are applied."""
     buckets = Buckets(config.settings("buckets")) if config is not None else None
     out = {}
     for t in tracks:
         hit = cache.get("tag_state", t.key)
         if hit and hit.get("fp") == fingerprint(t):
             r = hit["result"]
+            decision = cache.get("decisions", t.key) if config is not None else None
+            if decision and decision.get("match") == "accept" and r.get("if_accepted"):
+                r = r | r["if_accepted"]  # use the candidate's genres, label, year and origin
             if buckets is not None and "genre_inputs" in r:
                 r = r | bucketing(r["genre_inputs"], r.get("bucket_year", 0), buckets, config)
+            if config is not None:
+                r = apply_decision(r, decision)
             out[t.key] = r
     return out
 
 
 def final_origin(result: dict, vibe: dict | None) -> Origin:
-    o = Origin(**result["origin"])
+    o = Origin(**{k: v for k, v in result["origin"].items() if k in Origin.__dataclass_fields__})
     if vibe and o.needs_ai and (vibe.get("country") or vibe.get("language")):
         o = apply_ai(o, vibe.get("country", ""), vibe.get("language", ""))
     return o
@@ -180,6 +224,9 @@ def plan_track(t: Track, result: dict, vibe: dict | None, state: dict, buckets: 
         tags += [hashtag(v) for v in vibe.get("vibes", []) if hashtag(v)]
     tags = list(dict.fromkeys(tags))
     plan: dict = {"set": {}, "kept": {}, "tags": tags, "origin": origin.to_dict(), "original_genre_tags": original}
+    if result.get("skip"):
+        plan["skipped"] = True
+        return plan
 
     def propose(field: str, current, value, user_value_ok) -> None:
         if value in (None, "", 0) or current == value:
@@ -190,8 +237,14 @@ def plan_track(t: Track, result: dict, vibe: dict | None, state: dict, buckets: 
         else:
             plan["kept"][field] = (current, value)
 
-    if result["status"] == "matched" or result.get("bucket"):
-        propose("genre", t.genre, result.get("bucket"), buckets.is_bucket(t.genre))
+    chosen = (result.get("decision") or {}).get("bucket")
+    if chosen and t.genre != chosen:
+        plan["set"]["genre"] = chosen  # your decision in the review app
+    elif buckets.is_bucket(t.genre) and t.genre != prev.get("genre") and t.genre != result.get("bucket"):
+        # A bin you set yourself (e.g. in Rekordbox) is never replaced, even with --overwrite genre.
+        plan["kept"]["genre"] = (t.genre, result.get("bucket"))
+    elif result["status"] == "matched" or result.get("bucket"):
+        propose("genre", t.genre, result.get("bucket"), False)
     if result["status"] == "matched":
         propose("label", t.label, result.get("label"), False)
         propose("year", t.year, result.get("year"), False)

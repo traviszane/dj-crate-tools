@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OCDJ</title>
+<link rel="icon" href="/favicon.ico">
+<script>
+(function () {
+  var root = document.documentElement, key = "ocdj-app-theme";
+  var media = window.matchMedia ? matchMedia("(prefers-color-scheme: dark)") : null;
+  function stored() { try { return localStorage.getItem(key); } catch (e) { return null; } }
+  function current() { return root.dataset.theme || (media && media.matches ? "dark" : "light"); }
+  var saved = stored();
+  if (saved === "light" || saved === "dark") root.dataset.theme = saved;
+  function sync() {
+    document.querySelectorAll("[data-theme-choice]").forEach(function (b) {
+      b.setAttribute("aria-pressed", b.dataset.themeChoice === current() ? "true" : "false");
+    });
+  }
+  document.addEventListener("DOMContentLoaded", function () {
+    sync();
+    document.querySelectorAll("[data-theme-choice]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        root.dataset.theme = b.dataset.themeChoice;
+        try { localStorage.setItem(key, root.dataset.theme); } catch (e) {}
+        sync();
+      });
+    });
+    if (media && media.addEventListener) media.addEventListener("change", sync);
+  });
+})();
+</script>
+<style>
+  :root {
+    --bg: #0f101c; --card: #181927; --card-2: #1f2032; --fg: #eeebe2; --muted: #aeb0be; --line: #31313f;
+    --accent: #3bc7ff; --accent-ink: #0f101c; --accent-soft: rgba(59,199,255,.12);
+    --ok: #57cb60; --warn: #eba941; --bad: #ff5448; --add: rgba(87,203,96,.14); --del: rgba(255,84,72,.12);
+  }
+  @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
+    --bg: #fafafc; --card: #fff; --card-2: #f3f2f8; --fg: #131019; --muted: #55525c; --line: #dcd6e8;
+    --accent: #0085be; --accent-ink: #fff; --accent-soft: rgba(0,133,190,.09);
+    --ok: #008a22; --warn: #a8650a; --bad: #df2321; --add: rgba(0,138,34,.10); --del: rgba(223,35,33,.08); } }
+  :root[data-theme="light"] {
+    --bg: #fafafc; --card: #fff; --card-2: #f3f2f8; --fg: #131019; --muted: #55525c; --line: #dcd6e8;
+    --accent: #0085be; --accent-ink: #fff; --accent-soft: rgba(0,133,190,.09);
+    --ok: #008a22; --warn: #a8650a; --bad: #df2321; --add: rgba(0,138,34,.10); --del: rgba(223,35,33,.08); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 Inter, -apple-system, system-ui, sans-serif; }
+  button, select, input { font: inherit; color: inherit; }
+  .mono { font-family: "JetBrains Mono", ui-monospace, Menlo, monospace; }
+  .label { font: 700 10.5px ui-monospace, Menlo, monospace; letter-spacing: .18em; text-transform: uppercase; color: var(--muted); }
+  a { color: var(--accent); }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 18px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 20; flex-wrap: wrap; }
+  .logo { font: italic 900 22px Impact, "Anton", sans-serif; letter-spacing: .02em; text-transform: uppercase; }
+  .logo b { color: var(--accent); }
+  .tabs { display: flex; gap: 4px; }
+  .tab { background: none; border: 1px solid transparent; border-radius: 6px; padding: 6px 12px; cursor: pointer; color: var(--muted); font-weight: 600; }
+  .tab[aria-selected=true] { background: var(--card); border-color: var(--line); color: var(--fg); }
+  .grow { flex: 1; }
+  .theme-switch { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 4px;
+    background: color-mix(in oklab, var(--card) 70%, transparent); font-family: ui-monospace, Menlo, monospace;
+    box-shadow: 2px 2px 0 color-mix(in oklab, var(--fg) 8%, transparent); }
+  .theme-switch button { position: relative; display: flex; align-items: center; padding: 7px 9px; border: 1px solid transparent; border-radius: 2px;
+    background: none; color: var(--muted); cursor: pointer; opacity: .4; }
+  .theme-switch button:hover { opacity: .9; }
+  .theme-switch .mode { display: flex; align-items: center; gap: 7px; font-size: 10px; font-weight: 800; letter-spacing: .18em; text-transform: uppercase; line-height: 1; color: var(--muted); }
+  .theme-switch svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+  .theme-switch .bar { display: none; position: absolute; left: 9px; right: 9px; bottom: -2px; height: 2px; background: var(--accent); }
+  .theme-switch button[aria-pressed=true] { opacity: 1; background: var(--bg); border-color: var(--line); box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+  .theme-switch button[aria-pressed=true] .mode { color: var(--fg); }
+  .theme-switch button[aria-pressed=true] svg { color: var(--accent); filter: drop-shadow(0 0 4px color-mix(in oklab, var(--accent) 80%, transparent)); }
+  .theme-switch button[aria-pressed=true] .bar { display: block; }
+
+  main { padding: 16px 18px 120px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .chip { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; cursor: pointer; text-align: left; min-width: 108px; }
+  .chip b { display: block; font-size: 20px; line-height: 1.1; }
+  .chip span { font-size: 11.5px; color: var(--muted); }
+  .chip[aria-pressed=true] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; }
+  .runbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .btn { background: var(--card-2); border: 1px solid var(--line); border-radius: 7px; padding: 7px 12px; cursor: pointer; font-weight: 600; white-space: nowrap; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .btn.danger { color: var(--bad); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .progress { flex: 1 1 240px; min-width: 200px; }
+  .progress .track { height: 6px; background: var(--card-2); border-radius: 3px; overflow: hidden; margin-top: 4px; }
+  .progress .fill { height: 100%; background: var(--accent); width: 0; transition: width .3s; }
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; align-items: center; }
+  .filters input[type=search] { flex: 1 1 220px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); }
+  select { padding: 7px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); max-width: 200px; }
+  .toggle { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); font-size: 13px; }
+  .tablewrap { border: 1px solid var(--line); border-radius: 10px; overflow: auto; background: var(--card); }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { position: sticky; top: 0; background: var(--card-2); font: 700 10.5px ui-monospace, Menlo, monospace; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); cursor: pointer; white-space: nowrap; z-index: 1; }
+  th.nosort { cursor: default; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover td { background: var(--accent-soft); }
+  tbody tr.sel td { background: color-mix(in oklab, var(--accent) 16%, transparent); }
+  td.t { max-width: 280px; }
+  td.t .a { color: var(--muted); font-size: 12.5px; }
+  .badge { display: inline-block; font: 700 10px ui-monospace, Menlo, monospace; letter-spacing: .1em; text-transform: uppercase; padding: 2px 6px; border-radius: 4px; border: 1px solid currentColor; white-space: nowrap; }
+  .s-matched { color: var(--ok); } .s-needs_review { color: var(--warn); } .s-not_found, .s-rejected { color: var(--bad); } .s-not_looked_up { color: var(--muted); }
+  .g-good { color: var(--ok); } .g-warn { color: var(--warn); } .g-bad { color: var(--bad); }
+  .tags { display: flex; flex-wrap: wrap; gap: 4px; max-width: 360px; }
+  .tag { font: 11.5px ui-monospace, Menlo, monospace; color: var(--accent); background: var(--accent-soft); border-radius: 4px; padding: 1px 5px; }
+  .arrow { color: var(--muted); }
+  .new { background: var(--add); border-radius: 4px; padding: 0 4px; }
+  .muted { color: var(--muted); }
+  .pager { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-top: 10px; color: var(--muted); }
+  .bulk { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); background: var(--card); border: 1px solid var(--accent); border-radius: 12px;
+    padding: 10px 12px; display: none; gap: 8px; align-items: center; box-shadow: 0 10px 30px rgba(0,0,0,.35); z-index: 30; flex-wrap: wrap; max-width: calc(100vw - 24px); }
+  .bulk.on { display: flex; }
+  aside.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100vw); background: var(--bg); border-left: 1px solid var(--line); transform: translateX(100%); transition: transform .2s; z-index: 40; overflow-y: auto; padding: 18px 20px 40px; box-shadow: -10px 0 30px rgba(0,0,0,.3); }
+  aside.drawer.on { transform: none; }
+  .drawer h2 { margin: 6px 0 2px; font-size: 20px; }
+  .drawer .close { float: right; }
+  .diff { width: 100%; border: 1px solid var(--line); border-radius: 8px; border-collapse: separate; border-spacing: 0; margin: 10px 0 14px; font-size: 13px; }
+  .diff td, .diff th { border-bottom: 1px solid var(--line); padding: 7px 9px; }
+  .diff td.k { color: var(--muted); width: 84px; font: 11px ui-monospace, Menlo, monospace; text-transform: uppercase; letter-spacing: .1em; }
+  .diff td.was { background: var(--del); } .diff td.will { background: var(--add); }
+  .diff td.same { color: var(--muted); }
+  .field { display: grid; grid-template-columns: 110px 1fr; gap: 8px; align-items: center; margin: 8px 0; }
+  .field select { max-width: none; width: 100%; }
+  .cands a { display: block; margin: 3px 0; }
+  .note { font-size: 12.5px; color: var(--muted); margin: 6px 0; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: center; justify-content: center; z-index: 50; padding: 16px; }
+  .modal.on { display: flex; }
+  .modal .box { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 20px; width: min(560px, 100%); max-height: 90vh; overflow: auto; }
+  .modal h3 { margin: 0 0 10px; }
+  .modal ul { padding-left: 18px; }
+  .toast { position: fixed; top: 64px; right: 18px; background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--accent); padding: 10px 14px; border-radius: 8px; z-index: 60; display: none; max-width: 420px; }
+  .toast.on { display: block; }
+  .help h3 { margin-top: 18px; }
+  .help p, .help li { color: var(--muted); max-width: 760px; }
+  .warnbox { border-left: 3px solid var(--warn); background: color-mix(in oklab, var(--warn) 10%, transparent); padding: 10px 12px; border-radius: 0 8px 8px 0; margin-bottom: 14px; }
+  @media (max-width: 760px) { th.hide-sm, td.hide-sm { display: none; } header { padding: 10px 12px; } main { padding: 12px 12px 120px; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">OC<b>DJ</b></div>
+  <nav class="tabs" role="tablist">
+    <button class="tab" data-tab="library" aria-selected="true">Library</button>
+    <button class="tab" data-tab="genres" aria-selected="false">Unmapped genres <span id="unmappedCount" class="muted"></span></button>
+    <button class="tab" data-tab="help" aria-selected="false">How it works</button>
+  </nav>
+  <div class="grow"></div>
+  <div class="theme-switch" role="group" aria-label="Theme">
+    <button type="button" data-theme-choice="dark" aria-pressed="false" aria-label="Dark mode"><span class="mode"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>Dark</span><span class="bar" aria-hidden="true"></span></button>
+    <button type="button" data-theme-choice="light" aria-pressed="false" aria-label="Light mode"><span class="mode"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-17.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>Light</span><span class="bar" aria-hidden="true"></span></button>
+  </div>
+</header>
+
+<main>
+  <section id="tab-library">
+    <div id="warnings"></div>
+    <div class="chips" id="chips"></div>
+
+    <div class="panel">
+      <div class="runbar">
+        <span class="label">Run</span>
+        <button class="btn" data-job="tag" title="Look up new or changed tracks on MusicBrainz, Discogs and Last.fm. Nothing is written to your files.">Look up tracks</button>
+        <select id="tagLimit" title="How many tracks to look up this run">
+          <option value="200">next 200</option><option value="1000">next 1,000</option><option value="">all new (hours)</option>
+        </select>
+        <button class="btn" data-job="audit" title="Spectral quality check of your files (needs ffmpeg).">Quality audit</button>
+        <button class="btn" data-job="vibes" title="Gemini vibe words + suggested energy. Capped per day in config.toml.">Vibes (Gemini)</button>
+        <button class="btn" data-job="playlists" title="Make the playlists-only XML for Rekordbox.">Build Rekordbox playlists</button>
+        <button class="btn" data-job="rescan" title="Re-read your folders and Rekordbox export.">Rescan library</button>
+        <div class="progress" id="progress" hidden>
+          <div><span id="jobMsg"></span> <span id="jobCount" class="muted mono"></span> <button class="btn" id="stopJob" style="padding:2px 8px">Stop</button></div>
+          <div class="track"><div class="fill" id="jobFill"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="filters">
+      <input type="search" id="q" placeholder="Search artist, title, genre, #tag...">
+      <select id="fStatus"><option value="">Any status</option><option value="needs_review">Needs review</option><option value="not_found">Not found</option><option value="matched">Matched</option><option value="rejected">Rejected by you</option><option value="not_looked_up">Not looked up yet</option></select>
+      <select id="fBin"><option value="">Any bin</option><option value="__none">No bin</option></select>
+      <select id="fCountry"><option value="">Any country</option></select>
+      <select id="fLang"><option value="">Any language</option></select>
+      <select id="fGrade"><option value="">Any quality</option></select>
+      <label class="toggle"><input type="checkbox" id="fChanges"> Changes only</label>
+      <label class="toggle"><input type="checkbox" id="fDecided"> My decisions</label>
+      <button class="btn" id="clearFilters">Clear</button>
+      <div class="grow"></div>
+      <button class="btn primary" id="writeReady">Review &amp; write&hellip;</button>
+    </div>
+
+    <div class="tablewrap">
+      <table>
+        <thead><tr>
+          <th class="nosort"><input type="checkbox" id="selAll" aria-label="Select all on this page"></th>
+          <th data-sort="artist">Track</th>
+          <th data-sort="status">Status</th>
+          <th data-sort="bin">Genre now &rarr; bin</th>
+          <th class="nosort hide-sm">Hashtags (Comments)</th>
+          <th data-sort="origin" class="hide-sm">Origin</th>
+          <th data-sort="grade" class="hide-sm">Quality</th>
+          <th data-sort="plays" class="hide-sm">Plays / &#9733;</th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div class="pager"><span id="pageInfo"></span><button class="btn" id="prev">&larr;</button><button class="btn" id="next">&rarr;</button></div>
+  </section>
+
+  <section id="tab-genres" hidden>
+    <p class="note">Genres and tags that didn&rsquo;t match any bin, with how many tracks have them. Pick a bin to add the genre to <code>buckets.toml</code>, or Ignore if it isn&rsquo;t a genre. Changes apply right away, with no new lookups.</p>
+    <div class="tablewrap"><table><thead><tr><th class="nosort">Genre / tag</th><th class="nosort">Tracks</th><th class="nosort">Send to</th></tr></thead><tbody id="genreRows"></tbody></table></div>
+  </section>
+
+  <section id="tab-help" class="help" hidden>
+    <h3>The loop</h3>
+    <ol>
+      <li><b>Look up tracks.</b> OCDJ asks MusicBrainz, Discogs and Last.fm about new or changed tracks. Nothing is written to your files, and results are saved as it goes, so you can stop any time.</li>
+      <li><b>Review.</b> Every row shows what the file has <i>now</i> and what OCDJ <i>proposes</i>. Click a row to see the full before/after, the match it found, and your options. Start with the <b>Needs review</b> and <b>No bin</b> chips.</li>
+      <li><b>Decide.</b> Accept or reject a match, choose a bin, fix country or language, or Skip a track so it&rsquo;s never written. Select several rows to do it in bulk. Your decisions always win over the lookups.</li>
+      <li><b>Write.</b> &ldquo;Review &amp; write&rdquo; shows exactly how many files and fields will change before anything happens. Each file&rsquo;s original tags are backed up first, and WAV files are never written.</li>
+      <li><b>Reload in Rekordbox.</b> Select the tracks, right-click &rarr; <b>Reload Tag</b>. Then sort by the Genre column, or search Comments for a hashtag like <code>#lang-spanish</code>, or build Intelligent Playlists on them. &ldquo;Build Rekordbox playlists&rdquo; makes ready-made bins (import playlists only).</li>
+    </ol>
+    <h3>What gets written</h3>
+    <ul>
+      <li><b>Genre</b> becomes one bin. The old genre is kept in Comments as a hashtag. A bin you set yourself is never replaced.</li>
+      <li><b>Comments</b>: your text stays, and hashtags are added (detailed genres, <code>#from-&hellip;</code>, <code>#lang-&hellip;</code>, vibes).</li>
+      <li><b>Label, Year, ISRC</b>: only filled in when empty, and only for confident matches.</li>
+      <li><b>Rating</b>: only suggested for tracks you haven&rsquo;t rated.</li>
+    </ul>
+    <h3>Undo</h3>
+    <p>In Terminal, from the OCDJ folder: <code>.venv/bin/crate restore-tags --all</code> puts every file&rsquo;s original tags back.</p>
+  </section>
+</main>
+
+<div class="bulk" id="bulk">
+  <b id="bulkCount"></b>
+  <select id="bulkBin"><option value="">Set bin&hellip;</option></select>
+  <button class="btn" data-bulk="accept">Accept match</button>
+  <button class="btn" data-bulk="reject">Reject match</button>
+  <button class="btn" data-bulk="skip">Skip</button>
+  <button class="btn" data-bulk="unskip">Unskip</button>
+  <button class="btn" data-bulk="clear">Clear my decisions</button>
+  <button class="btn primary" data-bulk="write">Write selected&hellip;</button>
+  <button class="btn" data-bulk="none">&times;</button>
+</div>
+
+<aside class="drawer" id="drawer" aria-label="Track details"></aside>
+
+<div class="modal" id="modal"><div class="box" id="modalBox"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const TOKEN = "__OCDJ_TOKEN__";
+const PAGE = 100;
+let DATA = null, VIEW = [], page = 0, sort = { key: "status", dir: 1 }, selected = new Set(), chip = "", openKey = null;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const STATUS_LABEL = { matched: "Matched", needs_review: "Needs review", not_found: "Not found", rejected: "Rejected", not_looked_up: "Not looked up" };
+const STATUS_RANK = { needs_review: 0, not_found: 1, rejected: 2, not_looked_up: 3, matched: 4 };
+const GRADE_CLASS = { "Lossless": "g-good", "True 320": "g-good", "Suspect: check manually": "g-warn", "Likely transcode": "g-bad", "Low bitrate": "g-bad", "Unreadable": "g-bad" };
+const GRADE_SHORT = { "Suspect: check manually": "Suspect" };
+
+async function api(path, body) {
+  const opts = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json", "X-OCDJ-Token": TOKEN }, body: JSON.stringify(body) };
+  const r = await fetch(path, opts);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok || data.error) throw new Error(data.error || r.statusText);
+  return data;
+}
+function toast(msg) { const t = $("toast"); t.innerHTML = msg; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 6000); }
+
+async function load() {
+  DATA = await api("/api/library");
+  const keyed = {}; DATA.rows.forEach((r) => (keyed[r.key] = r)); DATA.byKey = keyed;
+  fillSelect($("fBin"), DATA.buckets.map((b) => [b, b]), 2);
+  fillSelect($("bulkBin"), DATA.buckets.map((b) => [b, b]), 1);
+  const used = (k) => [...new Set(DATA.rows.map((r) => r[k]).filter(Boolean))];
+  const cName = Object.fromEntries(DATA.countries), lName = Object.fromEntries(DATA.languages);
+  fillSelect($("fCountry"), used("country").map((c) => [c, cName[c] || c]).sort((a, b) => a[1].localeCompare(b[1])), 1);
+  fillSelect($("fLang"), used("language").map((c) => [c, lName[c] || c]).sort((a, b) => a[1].localeCompare(b[1])), 1);
+  fillSelect($("fGrade"), used("grade").map((g) => [g, g]), 1);
+  warnings(); chips(); render(); genres(); job(DATA.job);
+  if (openKey && DATA.byKey[openKey]) openDrawer(openKey);
+}
+function fillSelect(sel, opts, keep) {
+  const v = sel.value; while (sel.options.length > keep) sel.remove(keep);
+  opts.forEach(([value, text]) => sel.add(new Option(text, value))); sel.value = v;
+}
+function warnings() {
+  const w = [];
+  if (!DATA.rekordbox_export) w.push("No Rekordbox export yet, so only your folder files are shown. In Rekordbox: File &rarr; Export Collection in xml format, save as <code>private/rekordbox.xml</code>, then click Rescan library.");
+  if (!Object.keys(DATA.folders).length) w.push("No music folders set. Add <code>main_folder</code> and <code>hd_folder</code> to <code>private/local.toml</code>.");
+  $("warnings").innerHTML = w.map((x) => `<div class="warnbox">${x}</div>`).join("");
+}
+
+// ---- derived values ---------------------------------------------------------------------
+const nextGenre = (r) => r.changes.genre ?? r.current.genre;
+const isReady = (r) => Object.keys(r.changes).length > 0 && !r.skip && !r.wav && (r.status === "matched" || r.decision.match === "accept" || r.decision.bucket);
+function chips() {
+  const rows = DATA.rows, n = (f) => rows.filter(f).length;
+  const list = [
+    ["", rows.length, "All tracks"],
+    ["needs_review", n((r) => r.status === "needs_review"), "Needs review"],
+    ["nobin", n((r) => r.status !== "not_looked_up" && !r.bucket), "No bin"],
+    ["not_found", n((r) => r.status === "not_found"), "Not found"],
+    ["matched", n((r) => r.status === "matched"), "Matched"],
+    ["not_looked_up", n((r) => r.status === "not_looked_up"), "Not looked up yet"],
+    ["ready", n(isReady), "Ready to write"],
+    ["written", n((r) => r.written_at), "Written"],
+  ];
+  $("chips").innerHTML = list.map(([k, v, t]) => `<button class="chip" data-chip="${k}" aria-pressed="${chip === k}"><b>${v.toLocaleString()}</b><span>${t}</span></button>`).join("");
+}
+function filtered() {
+  const q = $("q").value.trim().toLowerCase(), st = $("fStatus").value, bin = $("fBin").value, co = $("fCountry").value,
+        la = $("fLang").value, gr = $("fGrade").value, ch = $("fChanges").checked, de = $("fDecided").checked;
+  return DATA.rows.filter((r) => {
+    if (chip === "needs_review" && r.status !== "needs_review") return false;
+    if (chip === "nobin" && (r.status === "not_looked_up" || r.bucket)) return false;
+    if (chip === "not_found" && r.status !== "not_found") return false;
+    if (chip === "matched" && r.status !== "matched") return false;
+    if (chip === "not_looked_up" && r.status !== "not_looked_up") return false;
+    if (chip === "ready" && !isReady(r)) return false;
+    if (chip === "written" && !r.written_at) return false;
+    if (st && r.status !== st) return false;
+    if (bin === "__none" ? r.bucket : bin && r.bucket !== bin) return false;
+    if (co && r.country !== co) return false;
+    if (la && r.language !== la) return false;
+    if (gr && r.grade !== gr) return false;
+    if (ch && !Object.keys(r.changes).length) return false;
+    if (de && !Object.keys(r.decision).length) return false;
+    if (q) {
+      const hay = [r.artist, r.title, r.mix, r.current.genre, r.bucket, r.current.comments, r.tags.join(" "), r.vibes.join(" "), r.path].join(" ").toLowerCase();
+      if (!q.split(/\s+/).every((w) => hay.includes(w))) return false;
+    }
+    return true;
+  });
+}
+function sortRows(rows) {
+  const k = sort.key, d = sort.dir;
+  const val = { artist: (r) => (r.artist + " " + r.title).toLowerCase(), status: (r) => STATUS_RANK[r.status] * 10 + (1 - r.confidence),
+    bin: (r) => (r.bucket || "~").toLowerCase(), origin: (r) => (r.country || "~") + (r.language || "~"), grade: (r) => r.grade || "~",
+    plays: (r) => -(r.plays * 10 + r.rating) }[k];
+  return rows.sort((a, b) => { const x = val(a), y = val(b); return (x < y ? -1 : x > y ? 1 : 0) * d; });
+}
+function render() {
+  VIEW = sortRows(filtered());
+  const pages = Math.max(1, Math.ceil(VIEW.length / PAGE)); page = Math.min(page, pages - 1);
+  const slice = VIEW.slice(page * PAGE, page * PAGE + PAGE);
+  $("rows").innerHTML = slice.map(rowHtml).join("") || `<tr><td colspan="8" class="muted" style="padding:24px">No tracks match these filters.</td></tr>`;
+  $("pageInfo").textContent = `${VIEW.length.toLocaleString()} tracks · page ${page + 1} of ${pages}`;
+  $("selAll").checked = slice.length && slice.every((r) => selected.has(r.key));
+  bulkBar();
+}
+function rowHtml(r) {
+  const g = r.current.genre, ng = nextGenre(r), changeG = r.changes.genre !== undefined;
+  let genre = changeG ? `<span class="muted">${esc(g || "—")}</span> <span class="arrow">&rarr;</span> <span class="new">${esc(ng)}</span>` : esc(ng || (r.bucket ? r.bucket : "—"));
+  if (r.status === "needs_review" && r.if_accepted_bucket) genre += `<div class="muted" style="font-size:12px">if accepted: ${esc(r.if_accepted_bucket)}</div>`;
+  const kept = r.kept.genre ? ` <span class="muted" title="Kept: you set this yourself">(kept)</span>` : "";
+  const dec = Object.keys(r.decision).length ? ` <span class="badge" style="color:var(--accent)" title="You decided">you</span>` : "";
+  const st = r.skip ? `<span class="badge s-not_looked_up">Skipped</span>` : `<span class="badge s-${r.status}">${STATUS_LABEL[r.status]}</span>`;
+  const written = r.written_at ? `<div class="muted" style="font-size:11.5px">written${r.written_pending_reload ? " · Reload Tag in Rekordbox" : ""}</div>` : "";
+  const tags = r.tags.slice(0, 6).map((t) => `<span class="tag">${esc(t)}</span>`).join("") + (r.tags.length > 6 ? `<span class="muted">+${r.tags.length - 6}</span>` : "");
+  const origin = [r.country, r.language].filter(Boolean).join(" · ") + (r.origin_confidence && (r.country || r.language) ? ` <span class="muted">(${r.origin_confidence})</span>` : "");
+  const grade = r.grade ? `<span class="${GRADE_CLASS[r.grade] || ""}">${esc(GRADE_SHORT[r.grade] || r.grade)}</span>` : `<span class="muted">—</span>`;
+  return `<tr data-key="${esc(r.key)}" class="${selected.has(r.key) ? "sel" : ""}">
+    <td onclick="event.stopPropagation()"><input type="checkbox" data-sel="${esc(r.key)}" ${selected.has(r.key) ? "checked" : ""} aria-label="Select"></td>
+    <td class="t"><div>${esc(r.title)}${r.mix ? ` <span class="muted">(${esc(r.mix)})</span>` : ""}</div><div class="a">${esc(r.artist)}</div></td>
+    <td>${st}${dec}${written}</td>
+    <td>${genre}${kept}</td>
+    <td class="hide-sm"><div class="tags">${tags || '<span class="muted">—</span>'}</div></td>
+    <td class="hide-sm mono" style="font-size:12px">${origin || '<span class="muted">—</span>'}</td>
+    <td class="hide-sm">${grade}</td>
+    <td class="hide-sm mono" style="font-size:12px">${r.plays || 0} / ${r.rating ? "&#9733;".repeat(r.rating) : "—"}</td>
+  </tr>`;
+}
+function bulkBar() {
+  $("bulk").classList.toggle("on", selected.size > 0);
+  $("bulkCount").textContent = `${selected.size} selected`;
+}
+
+// ---- drawer -----------------------------------------------------------------------------
+function openDrawer(key) {
+  const r = DATA.byKey[key]; if (!r) return; openKey = key;
+  const fields = [["genre", "Genre"], ["comments", "Comments"], ["label", "Label"], ["year", "Year"], ["isrc", "ISRC"], ["rating", "Rating"]];
+  const diff = fields.map(([f, name]) => {
+    const now = r.current[f], next = r.changes[f];
+    if (next === undefined) return `<tr><td class="k">${name}</td><td class="same" colspan="2">${esc(now || "—")}${r.kept[f] ? ` <span class="muted">(kept yours; suggestion: ${esc(r.kept[f][1])})</span>` : ""}</td></tr>`;
+    return `<tr><td class="k">${name}</td><td class="was">${esc(now || "—")}</td><td class="will">${esc(next)}</td></tr>`;
+  }).join("");
+  const cands = Object.entries(r.candidates).map(([src, c]) => `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(src)}: ${esc(c.artist || "")} – ${esc(c.title || "")} <span class="muted">(${Math.round((c.score || 0) * 100)}%)</span></a>`).join("");
+  const binOpts = [["", "— automatic —"], ...DATA.buckets.map((b) => [b, b])].map(([v, t]) => `<option value="${esc(v)}" ${r.decision.bucket === v || (!r.decision.bucket && !v) ? "selected" : ""}>${esc(t)}</option>`).join("");
+  const opt = (list, cur) => [["__auto", "— automatic —"], ["", "Unknown / none"], ...list].map(([v, t]) => `<option value="${esc(v)}" ${cur === v ? "selected" : ""}>${esc(t)}</option>`).join("");
+  const dCountry = r.decision.country === undefined ? "__auto" : r.decision.country, dLang = r.decision.language === undefined ? "__auto" : r.decision.language;
+  $("drawer").innerHTML = `
+    <button class="btn close" data-act="close">Close</button>
+    <span class="label">${esc(STATUS_LABEL[r.status])}${r.confidence ? ` · ${Math.round(r.confidence * 100)}% confident` : ""}</span>
+    <h2>${esc(r.title)}${r.mix ? ` <span class="muted">(${esc(r.mix)})</span>` : ""}</h2>
+    <div class="muted">${esc(r.artist)}</div>
+    <div class="note mono" style="word-break:break-all">${esc(r.path)}${r.in_rekordbox ? " · in Rekordbox" : " · not in Rekordbox yet"}${r.wav ? " · WAV: tags are never written" : ""}</div>
+    ${r.status === "not_looked_up" ? `<p class="note">Not looked up yet. Click <b>Look up tracks</b> to fetch genres, label and origin for it.</p>` : ""}
+    <span class="label">Now &rarr; after writing</span>
+    <table class="diff">${diff}</table>
+    ${r.written_at ? `<p class="note">Written ${esc(r.written_at)}.${r.written_pending_reload ? " In Rekordbox, select it and choose Reload Tag." : ""}</p>` : ""}
+    ${r.status === "needs_review" ? `<p class="note">Not sure this is the same track. Check the links below. If you accept, it gets ${r.if_accepted_bucket ? `the bin <b>${esc(r.if_accepted_bucket)}</b> plus` : ""} the genres, label, year and origin from these sources.</p>` : ""}
+    <span class="label">Found on</span>
+    <div class="cands">${cands || '<span class="muted">No match on MusicBrainz, Discogs or Last.fm.</span>'}</div>
+    ${r.status !== "not_looked_up" ? `<div style="margin:12px 0;display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn ${r.decision.match === "accept" ? "primary" : ""}" data-act="match" data-val="${r.decision.match === "accept" ? "" : "accept"}">${r.decision.match === "accept" ? "Accepted" : "Accept match"}</button>
+      <button class="btn ${r.decision.match === "reject" ? "primary" : ""}" data-act="match" data-val="${r.decision.match === "reject" ? "" : "reject"}">${r.decision.match === "reject" ? "Rejected" : "Reject match"}</button>
+    </div>` : ""}
+    <span class="label">Your decisions</span>
+    <div class="field"><label>Bin</label><select data-act="bucket">${binOpts}</select></div>
+    <div class="field"><label>Country</label><select data-act="country">${opt(DATA.countries, dCountry)}</select></div>
+    <div class="field"><label>Language</label><select data-act="language">${opt(DATA.languages, dLang)}</select></div>
+    <div class="field"><label>Skip</label><label class="toggle"><input type="checkbox" data-act="skip" ${r.decision.skip ? "checked" : ""}> Never write tags to this track</label></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+      ${Object.keys(r.decision).length ? `<button class="btn" data-act="clear">Clear my decisions</button>` : ""}
+      ${Object.keys(r.changes).length && !r.skip && !r.wav ? `<button class="btn primary" data-act="write">Write this track&hellip;</button>` : ""}
+    </div>
+    ${r.vibes.length ? `<p class="note">Vibes: ${r.vibes.map(esc).join(", ")}${r.energy ? ` · energy ${r.energy}/5` : ""}</p>` : ""}
+    ${r.playlists.length ? `<p class="note">Rekordbox playlists: ${r.playlists.map(esc).join(", ")}</p>` : ""}`;
+  $("drawer").classList.add("on");
+}
+function closeDrawer() { $("drawer").classList.remove("on"); openKey = null; }
+
+// ---- actions ----------------------------------------------------------------------------
+async function decide(keys, patch) {
+  try { await api("/api/decide", { keys, patch }); await load(); }
+  catch (e) { toast("Couldn't save: " + esc(e.message)); }
+}
+async function confirmWrite(keys) {
+  if (!keys.length) return toast("Nothing to write.");
+  $("modalBox").innerHTML = `<p class="note">Checking ${keys.length} track${keys.length === 1 ? "" : "s"}&hellip;</p>`; $("modal").classList.add("on");
+  let p; try { p = await api("/api/preview", { keys }); } catch (e) { closeModal(); return toast(esc(e.message)); }
+  const names = { genre: "Genre (bin)", comments: "Comments (#tags)", label: "Label", year: "Year", isrc: "ISRC", rating: "Rating" };
+  const fl = Object.entries(p.fields).map(([f, n]) => `<li>${esc(names[f] || f)}: ${n} file${n === 1 ? "" : "s"}</li>`).join("");
+  $("modalBox").innerHTML = p.files ? `
+    <h3>Write tags to ${p.files} file${p.files === 1 ? "" : "s"}?</h3>
+    <ul>${fl}</ul>
+    <p class="note">Each file&rsquo;s current tags are backed up first. Titles, artists, audio, cue points and beatgrids are not touched.${p.wav_skipped ? ` ${p.wav_skipped} WAV file(s) will be skipped.` : ""}${p.skipped ? ` ${p.skipped} skipped track(s) left alone.` : ""}</p>
+    ${p.in_rekordbox ? `<p class="note">${p.in_rekordbox} of these are in Rekordbox: afterwards, select them there and choose <b>Reload Tag</b>.</p>` : ""}
+    <label class="toggle" style="margin:10px 0"><input type="checkbox" id="ack"> I&rsquo;ve reviewed these changes</label>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" data-close-modal>Cancel</button><button class="btn primary" id="doWrite" disabled>Write ${p.files} file${p.files === 1 ? "" : "s"}</button></div>`
+    : `<h3>Nothing to write</h3><p class="note">These tracks have no pending changes (or are skipped or WAV).</p><div style="text-align:right"><button class="btn" data-close-modal>OK</button></div>`;
+  $("modal").classList.add("on");
+  if (p.files) {
+    $("ack").onchange = (e) => ($("doWrite").disabled = !e.target.checked);
+    $("doWrite").onclick = async () => {
+      $("doWrite").disabled = true; $("doWrite").textContent = "Writing...";
+      try {
+        const s = await api("/api/write", { keys });
+        closeModal(); selected.clear();
+        toast(`Wrote ${s.written} file(s).${s.errors.length ? ` ${s.errors.length} error(s): ${esc(s.errors[0])}` : ""}${s.skipped_wav ? ` ${s.skipped_wav} WAV skipped.` : ""} In Rekordbox: select them &rarr; Reload Tag.`);
+        await load();
+      } catch (e) { toast("Write failed: " + esc(e.message)); closeModal(); }
+    };
+  }
+}
+function closeModal() { $("modal").classList.remove("on"); }
+
+// ---- jobs ---------------------------------------------------------------------------------
+let polling = null;
+function job(j) {
+  const running = j && j.running;
+  document.querySelectorAll("[data-job]").forEach((b) => (b.disabled = !!running));
+  $("progress").hidden = !(j && j.name);
+  if (!j || !j.name) return;
+  $("jobMsg").textContent = j.error ? `${j.name}: ${j.error}` : `${j.message}`;
+  $("jobCount").textContent = j.total ? `${j.done}/${j.total}` : "";
+  $("jobFill").style.width = j.total ? `${(100 * j.done) / j.total}%` : running ? "8%" : "100%";
+  $("stopJob").hidden = !running;
+  if (running && !polling) polling = setInterval(pollJob, 1500);
+}
+async function pollJob() {
+  const j = await api("/api/job"); job(j);
+  if (!j.running) {
+    clearInterval(polling); polling = null;
+    if (j.name === "playlists" && j.result) toast(`Playlists file ready: <code>${esc(j.result.path)}</code><br>Import playlists only (see How it works).`);
+    else if (j.name === "audit" && j.result) toast("Audit done: " + esc(Object.entries(j.result).map(([g, n]) => `${g} ${n}`).join(", ")));
+    else if (j.name === "vibes" && j.result) toast(`Vibes added to ${j.result.tracks} track(s). ${esc((j.result.notes || []).slice(-1)[0] || "")}`);
+    await load();
+  } else if (j.done && j.done % 25 === 0) { load(); }
+}
+async function runJob(name) {
+  const limit = name === "tag" ? ($("tagLimit").value ? Number($("tagLimit").value) : null) : name === "vibes" ? 500 : null;
+  try { job(await api("/api/run", { job: name, limit })); } catch (e) { toast(esc(e.message)); }
+}
+
+// ---- unmapped genres ----------------------------------------------------------------------
+function genres() {
+  const opts = DATA.buckets.map((b) => `<option value="${esc(b)}">${esc(b)}</option>`).join("");
+  $("unmappedCount").textContent = DATA.unmapped.length ? `(${DATA.unmapped.length})` : "";
+  $("genreRows").innerHTML = DATA.unmapped.map(([g, n]) => `<tr><td>${esc(g)}</td><td class="mono">${n}</td><td>
+    <select data-genre="${esc(g)}"><option value="">Choose&hellip;</option>${opts}<option value="__ignore">Ignore (not a genre)</option></select></td></tr>`).join("")
+    || `<tr><td colspan="3" class="muted" style="padding:20px">Every genre found so far fits a bin.</td></tr>`;
+}
+
+// ---- wiring -------------------------------------------------------------------------------
+document.addEventListener("click", (e) => {
+  const tab = e.target.closest(".tab");
+  if (tab) {
+    document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-selected", t === tab));
+    ["library", "genres", "help"].forEach((n) => ($("tab-" + n).hidden = n !== tab.dataset.tab));
+    return;
+  }
+  const c = e.target.closest("[data-chip]");
+  if (c) { chip = c.dataset.chip === chip ? "" : c.dataset.chip; page = 0; chips(); render(); return; }
+  const th = e.target.closest("th[data-sort]");
+  if (th) { sort = { key: th.dataset.sort, dir: sort.key === th.dataset.sort ? -sort.dir : 1 }; render(); return; }
+  const j = e.target.closest("[data-job]");
+  if (j) { runJob(j.dataset.job); return; }
+  const b = e.target.closest("[data-bulk]");
+  if (b) {
+    const keys = [...selected], a = b.dataset.bulk;
+    if (a === "none") { selected.clear(); render(); return; }
+    if (a === "write") { confirmWrite(keys); return; }
+    const patch = { accept: { match: "accept" }, reject: { match: "reject" }, skip: { skip: true }, unskip: { skip: false }, clear: { clear: true } }[a];
+    decide(keys, patch); return;
+  }
+  const tr = e.target.closest("tbody#rows tr[data-key]");
+  if (tr) openDrawer(tr.dataset.key);
+});
+document.addEventListener("change", async (e) => {
+  if (e.target.matches("[data-sel]")) {
+    e.target.checked ? selected.add(e.target.dataset.sel) : selected.delete(e.target.dataset.sel);
+    e.target.closest("tr").classList.toggle("sel", e.target.checked); $("selAll").checked = false; bulkBar(); return;
+  }
+  if (e.target.id === "selAll") {
+    VIEW.slice(page * PAGE, page * PAGE + PAGE).forEach((r) => (e.target.checked ? selected.add(r.key) : selected.delete(r.key))); render(); return;
+  }
+  if (e.target.id === "bulkBin" && e.target.value) { const v = e.target.value; e.target.value = ""; decide([...selected], { bucket: v }); return; }
+  if (e.target.matches("[data-genre]") && e.target.value) {
+    const genre = e.target.dataset.genre, v = e.target.value;
+    try { await api("/api/map-genre", v === "__ignore" ? { genre, ignore: true } : { genre, bucket: v }); toast(`Saved to buckets.toml: ${esc(genre)} &rarr; ${esc(v === "__ignore" ? "ignore" : v)}`); await load(); }
+    catch (err) { toast(esc(err.message)); }
+    return;
+  }
+  if (["fStatus", "fBin", "fCountry", "fLang", "fGrade", "fChanges", "fDecided"].includes(e.target.id)) { page = 0; render(); }
+});
+$("q").addEventListener("input", () => { page = 0; render(); });
+$("prev").onclick = () => { page = Math.max(0, page - 1); render(); };
+$("next").onclick = () => { page += 1; render(); };
+$("clearFilters").onclick = () => { ["q", "fStatus", "fBin", "fCountry", "fLang", "fGrade"].forEach((id) => ($(id).value = "")); $("fChanges").checked = $("fDecided").checked = false; chip = ""; page = 0; chips(); render(); };
+$("writeReady").onclick = () => { const keys = (selected.size ? [...selected] : DATA.rows.filter(isReady).map((r) => r.key)); confirmWrite(keys); };
+$("stopJob").onclick = () => api("/api/stop", {});
+$("modal").addEventListener("click", (e) => { if (e.target.id === "modal" || e.target.closest("[data-close-modal]")) closeModal(); });
+$("drawer").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-act]"); if (!b || !openKey) return;
+  const k = [openKey];
+  if (b.dataset.act === "close") closeDrawer();
+  else if (b.dataset.act === "match") decide(k, { match: b.dataset.val });
+  else if (b.dataset.act === "clear") decide(k, { clear: true });
+  else if (b.dataset.act === "write") confirmWrite(k);
+});
+$("drawer").addEventListener("change", (e) => {
+  const el = e.target.closest("[data-act]"); if (!el || !openKey) return;
+  const k = [openKey], v = el.value;
+  if (el.dataset.act === "bucket") decide(k, { bucket: v });
+  else if (el.dataset.act === "country") decide(k, { country: v === "__auto" ? null : v });
+  else if (el.dataset.act === "language") decide(k, { language: v === "__auto" ? null : v });
+  else if (el.dataset.act === "skip") decide(k, { skip: el.checked });
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeModal(); closeDrawer(); } });
+load().catch((e) => toast("Couldn't load the library: " + esc(e.message)));
+</script>
+</body>
+</html>
