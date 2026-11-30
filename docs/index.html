@@ -315,7 +315,7 @@ hd_folder = "/Users/YOU/Music/DJ Library - HD"</code></pre>
   <section id="use">
     <span class="label">Daily driver</span>
     <h2>Use it</h2>
-    <p class="lead">Run commands from inside the OCDJ folder. Each one writes an HTML report you can open in your browser, plus a CSV, into <code>private/output/</code>.</p>
+    <p class="lead">The easiest way in is the review app. It opens in your browser, runs only on your Mac, and lets you see and decide everything before a single file changes.</p>
     <pre><code><span class="c"># go to the folder and turn on OCDJ for this Terminal window</span>
 cd ~/Downloads/dj-crate-tools-main
 source .venv/bin/activate</code></pre>
@@ -323,6 +323,7 @@ source .venv/bin/activate</code></pre>
       <table>
         <thead><tr><th>Command</th><th>What it does</th></tr></thead>
         <tbody>
+          <tr><td><code>crate app</code></td><td><b>Start here.</b> Opens the review app: every track&rsquo;s current tags next to what OCDJ proposes, with filters for bin, hashtag, country, language and quality. Accept or reject matches, choose bins, skip tracks, map genres to bins, then write with a confirmation. Buttons run the lookups, audit, vibes and playlists for you.</td></tr>
           <tr><td><code>crate audit --sample 200</code></td><td>Grades 200 random files so you can see how it works. Leave out <code>--sample</code> to check everything; results are cached, so re-runs only check new files.</td></tr>
           <tr><td><code>crate tag --limit 200</code></td><td>Dry run of the tagger on 200 tracks. The report shows matches, tracks to review, and genres that didn&rsquo;t fit a bin. Nothing is written.</td></tr>
           <tr><td><code>crate tag</code></td><td>The full library. With 6,000 tracks this takes hours because of the databases&rsquo; rate limits, so start it at night. Stop it any time with Ctrl-C; it picks up where it left off.</td></tr>
@@ -336,6 +337,7 @@ source .venv/bin/activate</code></pre>
         </tbody>
       </table>
     </div>
+    <p class="fine" style="margin-top:10px">Every command also writes an HTML report and a CSV into <code>private/output/</code>.</p>
     <div class="callout">Make it yours: genre bins live in <code>buckets.toml</code>, quality thresholds in <code>quality.toml</code>, energy rules in <code>energy.toml</code> and buy-list rules in <code>buylist.toml</code>. They&rsquo;re plain text with comments, so open any of them in TextEdit.</div>
 
     <h3 style="margin-top:28px">Spotify (optional)</h3>
