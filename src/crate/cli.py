@@ -209,9 +209,39 @@ def cmd_buy(args, config, cache) -> int:
 
 def cmd_app(args, config, cache) -> int:
     from .app import serve
+    from .service import is_up
 
     cache.close()  # the app opens its own connections
+    if is_up(args.port):  # already running (e.g. `crate service install`): just open it
+        url = f"http://127.0.0.1:{args.port}/"
+        _say(f"OCDJ app is already running at {url}")
+        if not args.no_browser:
+            import webbrowser
+
+            webbrowser.open(url)
+        return 0
     serve(port=args.port, open_browser=not args.no_browser)
+    return 0
+
+
+def cmd_service(args, config, cache) -> int:
+    from . import service
+
+    project = Path(config.root)
+    if args.action == "install":
+        path = service.install(project, args.port)
+        for _ in range(30):
+            if service.is_up(args.port):
+                break
+            time.sleep(0.5)
+        _say(f"Installed {path}\nThe app now starts at login. Open http://127.0.0.1:{args.port}/ "
+             "(in Chrome: menu → Cast, save and share → Install page as app, for a dock icon).")
+        if not service.is_up(args.port):
+            _say(f"It isn't answering yet; see {service.log_path(project)}")
+    elif args.action == "uninstall":
+        _say("Removed the background app." if service.uninstall() else "The background app wasn't installed.")
+    else:
+        _say(json.dumps(service.status(args.port), indent=2))
     return 0
 
 
@@ -287,6 +317,11 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--port", type=int, default=8770)
     ap.add_argument("--no-browser", action="store_true", help="Don't open a browser window")
     ap.set_defaults(fn=cmd_app)
+
+    sv = sub.add_parser("service", help="Keep the review app running in the background (starts at login)")
+    sv.add_argument("action", choices=["install", "uninstall", "status"])
+    sv.add_argument("--port", type=int, default=8770)
+    sv.set_defaults(fn=cmd_service)
 
     s = sub.add_parser("spotify-login", help="Log in to Spotify once (opens your browser)")
     s.set_defaults(fn=cmd_spotify_login)

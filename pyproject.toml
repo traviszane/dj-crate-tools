@@ -29,7 +29,7 @@ crate = "crate.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-crate = ["app/*.html"]
+crate = ["app/*.html", "app/*.webmanifest", "app/*.png"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

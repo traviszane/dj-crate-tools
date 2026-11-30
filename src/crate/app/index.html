@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OCDJ</title>
 <link rel="icon" href="/favicon.ico">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon.png">
+<meta name="apple-mobile-web-app-title" content="OCDJ">
 <script>
 (function () {
   var root = document.documentElement, key = "ocdj-app-theme";
@@ -267,6 +270,8 @@ const GRADE_SHORT = { "Suspect: check manually": "Suspect" };
 async function api(path, body) {
   const opts = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json", "X-OCDJ-Token": TOKEN }, body: JSON.stringify(body) };
   const r = await fetch(path, opts);
+  // The app restarted (new session token): reload to pick up the new one. Your decisions are saved.
+  if (r.status === 403 && body !== undefined) { location.reload(); throw new Error("Reconnecting to the app…"); }
   const data = await r.json().catch(() => ({}));
   if (!r.ok || data.error) throw new Error(data.error || r.statusText);
   return data;

@@ -8,6 +8,7 @@ Free to run (MusicBrainz, Discogs, Last.fm, Gemini free tier). Your library data
 
 | Command | What it does |
 |---|---|
+| `crate service install` | Keep the review app running in the background from login, for a dock icon. `uninstall` / `status` too. |
 | `crate app` | **Start here.** Opens the review app in your browser (local only): see every track's current tags next to what OCDJ proposes, filter and sort by bin, hashtag, origin, language or quality, accept or reject matches, choose bins, skip tracks, then write with a confirmation. Buttons run lookups, the audit, vibes and playlists. |
 | `crate audit [--sample N]` | Spectral check of both folders: Lossless / True 320 / Suspect / Likely transcode / Low bitrate. HTML + CSV. |
 | `crate tag [--limit N] [--vibes] [--write] [--overwrite genre,...]` | Metadata lookups, one genre bucket, #hashtags, country + language, optional Gemini vibes + energy. Dry run unless `--write`. |
@@ -50,6 +51,11 @@ Export your Rekordbox library (File > Export Collection in xml format) to `priva
 
 `crate app` (or `make app`) opens http://127.0.0.1:8770 in your browser. Nothing leaves your Mac
 and nothing is written until you confirm.
+
+**No Terminal needed after setup:** `crate service install` keeps the app running in the background
+from login (one launchd file, `~/Library/LaunchAgents/com.ocdj.crate.plist`; logs in
+`private/logs/app.log`). Then add http://127.0.0.1:8770 to your dock: Chrome ⋮ > Cast, save and
+share > Install page as app, or Safari File > Add to Dock. `crate service uninstall` removes it.
 
 1. **Look up tracks** (button). Results are saved as it goes; you can stop any time.
 2. **Review.** Each row shows the Genre it has now and the bin it will get, the hashtags that will

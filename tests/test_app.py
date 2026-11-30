@@ -155,3 +155,17 @@ def test_my_bin_from_rekordbox_is_kept(server, project, config, cache):
     app.invalidate()
     r = rows(base)["Hikaru Utada - First Love.mp3"]
     assert "genre" not in r["changes"] and r["kept"]["genre"][0] == "Latin / Afro"
+
+
+def test_installable_as_a_dock_app(server):
+    base, app, p = server
+    html = urllib.request.urlopen(base + "/").read().decode()
+    assert 'rel="manifest"' in html
+    manifest = json.loads(urllib.request.urlopen(base + "/manifest.webmanifest").read())
+    assert manifest["name"] == "OCDJ" and manifest["display"] == "standalone"
+    icon = urllib.request.urlopen(base + manifest["icons"][0]["src"]).read()
+    assert icon[:4] == b"\x89PNG"
+    port = int(base.rsplit(":", 1)[1])
+    from crate.service import is_up
+
+    assert is_up(port)

@@ -174,11 +174,13 @@
   <header class="top">
     <a class="brand" href="#">OC<span>DJ</span></a>
     <nav class="links">
+      <a href="#how">How it works</a>
       <a href="#tools">Tools</a>
       <a href="#install">Install</a>
       <a href="#use">Use</a>
       <a href="#rekordbox">Rekordbox</a>
       <a href="#faq">FAQ</a>
+      <a href="http://127.0.0.1:8770/">Open my library</a>
     </nav>
     <div class="theme-switch" role="group" aria-label="Theme">
       <button type="button" data-theme-choice="dark" aria-pressed="false" aria-label="Dark mode">
@@ -201,9 +203,33 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 21h16"/></svg>
         Download for Mac
       </a>
+      <a class="btn ghost" href="http://127.0.0.1:8770/">Open my library</a>
       <a class="btn ghost" href="https://github.com/traviszane/dj-crate-tools">View source on GitHub</a>
     </div>
     <p class="fine">Open source (MIT). Runs on your own computer. Uses free music databases, with free Gemini AI as an optional extra. Built for Rekordbox.</p>
+  </section>
+
+  <section id="how">
+    <span class="label">How it works</span>
+    <h2>Set up once, then just click</h2>
+    <ol class="steps">
+      <li>
+        <h3>Set it up (about 15 minutes, once)</h3>
+        <p>Paste a few commands into Terminal, add your free keys, and tell OCDJ where your music lives. The <a href="#install">install guide</a> walks you through every step.</p>
+      </li>
+      <li>
+        <h3>Open OCDJ from your dock</h3>
+        <p>OCDJ runs quietly in the background on your Mac. Click its dock icon (or <a href="http://127.0.0.1:8770/">Open my library</a>) and your whole library opens in a browser window. No Terminal needed.</p>
+      </li>
+      <li>
+        <h3>Look up, review, then write</h3>
+        <p>Press <b>Look up tracks</b>. Every track shows what it has now next to what OCDJ suggests: genre bin, hashtags, country, language and quality. Accept, change or skip anything. Nothing touches your files until you press <b>Review &amp; write</b> and confirm.</p>
+      </li>
+      <li>
+        <h3>Reload in Rekordbox</h3>
+        <p>Select the tracks in Rekordbox and choose <b>Reload Tag</b>. Press <b>Build Rekordbox playlists</b> to get ready-made playlists for each bin, country and language.</p>
+      </li>
+    </ol>
   </section>
 
   <section id="promises">
@@ -212,8 +238,8 @@
     <div class="promises">
       <div class="promise"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.5" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg><span>Never moves, renames or deletes a single file or folder.</span></div>
       <div class="promise"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.5" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg><span>Never writes to your Rekordbox database. Cue points, beatgrids and play counts stay put.</span></div>
-      <div class="promise"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.5" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg><span>Dry run first. Nothing changes until you add <code>--write</code>, and every file&rsquo;s tags are backed up before any change.</span></div>
-      <div class="promise"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.5" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg><span>Your library, keys and reports stay on your Mac. One command undoes tag changes.</span></div>
+      <div class="promise"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.5" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg><span>You review first. Nothing changes until you confirm a write, and every file&rsquo;s tags are backed up before any change.</span></div>
+      <div class="promise"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.5" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg><span>Your library, keys and reports stay on your Mac. The app runs only on your computer, and one command undoes tag changes.</span></div>
     </div>
   </section>
 
@@ -278,10 +304,11 @@
       </li>
       <li>
         <h3>Download OCDJ</h3>
-        <p><a href="https://github.com/traviszane/dj-crate-tools/archive/refs/heads/main.zip">Download the zip</a> and double-click it in Downloads, which makes a folder called <code>dj-crate-tools-main</code>. Then go into that folder and set it up:</p>
-        <pre><code>cd ~/Downloads/dj-crate-tools-main
+        <p><a href="https://github.com/traviszane/dj-crate-tools/archive/refs/heads/main.zip">Download the zip</a> and double-click it in Downloads, which makes a folder called <code>dj-crate-tools-main</code>. Move it to your home folder as <code>OCDJ</code> (macOS doesn&rsquo;t let background apps read Downloads), then set it up:</p>
+        <pre><code>mv ~/Downloads/dj-crate-tools-main ~/OCDJ
+cd ~/OCDJ
 make setup</code></pre>
-        <p>Prefer git? <code>git clone https://github.com/traviszane/dj-crate-tools.git</code> works too, and <code>git pull</code> updates it later.</p>
+        <p>Prefer git? <code>git clone https://github.com/traviszane/dj-crate-tools.git ~/OCDJ</code> works too, and <code>git pull</code> updates it later.</p>
       </li>
       <li>
         <h3>Add your free keys</h3>
@@ -307,7 +334,14 @@ hd_folder = "/Users/YOU/Music/DJ Library - HD"</code></pre>
       </li>
       <li>
         <h3>Export your Rekordbox library</h3>
-        <p>In Rekordbox: <b>File &rarr; Export Collection in xml format</b>. Save it as <code>rekordbox.xml</code> inside the <code>private</code> folder of <code>dj-crate-tools-main</code>. Re-export whenever your library changes.</p>
+        <p>In Rekordbox: <b>File &rarr; Export Collection in xml format</b>. Save it as <code>rekordbox.xml</code> inside the <code>private</code> folder of your <code>OCDJ</code> folder. Re-export whenever your library changes.</p>
+      </li>
+      <li>
+        <h3>Keep the app running, and give it a dock icon</h3>
+        <p>This starts OCDJ quietly in the background whenever you log in, so you never need Terminal again:</p>
+        <pre><code>cd ~/OCDJ
+.venv/bin/crate service install</code></pre>
+        <p>Then open <a href="http://127.0.0.1:8770/">127.0.0.1:8770</a> (or the <b>Open my library</b> button at the top of this page) and add it to your dock. In <b>Chrome</b>: &#8942; menu &rarr; Cast, save and share &rarr; Install page as app. In <b>Safari</b>: File &rarr; Add to Dock. It still runs only on your Mac. That&rsquo;s it: from now on, just click the icon.</p>
       </li>
     </ol>
   </section>
@@ -315,15 +349,41 @@ hd_folder = "/Users/YOU/Music/DJ Library - HD"</code></pre>
   <section id="use">
     <span class="label">Daily driver</span>
     <h2>Use it</h2>
-    <p class="lead">The easiest way in is the review app. It opens in your browser, runs only on your Mac, and lets you see and decide everything before a single file changes.</p>
+    <p class="lead">Everything happens in the app. Click the dock icon (or <a href="http://127.0.0.1:8770/">Open my library</a>). It runs only on your Mac, and you see and decide everything before a single file changes.</p>
+    <ol class="steps">
+      <li>
+        <h3>Look up tracks</h3>
+        <p>Press <b>Look up tracks</b>. OCDJ checks MusicBrainz, Discogs and Last.fm for new or changed tracks and saves as it goes. A big library takes hours (the databases allow about one request per second), so let it run; press <b>Stop</b> any time and it picks up where it left off.</p>
+      </li>
+      <li>
+        <h3>Review</h3>
+        <p>Each row shows the genre a track has now and the bin it will get, the hashtags for Comments, country, language and quality grade. Sort and filter by any of them. Click a row for the full before and after, and the matches OCDJ found. Start with the <b>Needs review</b> and <b>No bin</b> chips.</p>
+      </li>
+      <li>
+        <h3>Decide</h3>
+        <p>Accept or reject a match, choose a bin, fix the country or language, or skip a track. Select several rows to do it in bulk. The <b>Unmapped genres</b> tab sends any genre to a bin for every track that has it. Your decisions always win over the lookups.</p>
+      </li>
+      <li>
+        <h3>Write</h3>
+        <p>Press <b>Review &amp; write</b> (or <b>Write selected</b>), check the summary, tick the box and confirm. Each file&rsquo;s tags are backed up first. WAV files are skipped. Then <a href="#rekordbox">reload the tags in Rekordbox</a>.</p>
+      </li>
+      <li>
+        <h3>Extras, from the same screen</h3>
+        <p><b>Quality audit</b> grades your files to find fake 320s. <b>Vibes (Gemini)</b> adds vibe words and a suggested energy rating (optional, capped at 50 requests a day). <b>Build Rekordbox playlists</b> makes the playlists file.</p>
+      </li>
+    </ol>
+    <div class="callout">Make it yours: genre bins live in <code>buckets.toml</code>, quality thresholds in <code>quality.toml</code>, energy rules in <code>energy.toml</code> and buy-list rules in <code>buylist.toml</code>, all in your OCDJ folder. They&rsquo;re plain text with comments, so open any of them in TextEdit.</div>
+
+    <details style="margin-top:22px"><summary>Prefer Terminal? Every command</summary>
     <pre><code><span class="c"># go to the folder and turn on OCDJ for this Terminal window</span>
-cd ~/Downloads/dj-crate-tools-main
+cd ~/OCDJ
 source .venv/bin/activate</code></pre>
     <div class="table-wrap">
       <table>
         <thead><tr><th>Command</th><th>What it does</th></tr></thead>
         <tbody>
-          <tr><td><code>crate app</code></td><td><b>Start here.</b> Opens the review app: every track&rsquo;s current tags next to what OCDJ proposes, with filters for bin, hashtag, country, language and quality. Accept or reject matches, choose bins, skip tracks, map genres to bins, then write with a confirmation. Buttons run the lookups, audit, vibes and playlists for you.</td></tr>
+          <tr><td><code>crate app</code></td><td>Opens the app in your browser, starting it first if it isn&rsquo;t already running in the background.</td></tr>
+          <tr><td><code>crate service status</code></td><td>Checks the background app. <code>crate service uninstall</code> turns it off; <code>install</code> turns it back on.</td></tr>
           <tr><td><code>crate audit --sample 200</code></td><td>Grades 200 random files so you can see how it works. Leave out <code>--sample</code> to check everything; results are cached, so re-runs only check new files.</td></tr>
           <tr><td><code>crate tag --limit 200</code></td><td>Dry run of the tagger on 200 tracks. The report shows matches, tracks to review, and genres that didn&rsquo;t fit a bin. Nothing is written.</td></tr>
           <tr><td><code>crate tag</code></td><td>The full library. With 6,000 tracks this takes hours because of the databases&rsquo; rate limits, so start it at night. Stop it any time with Ctrl-C; it picks up where it left off.</td></tr>
@@ -337,8 +397,8 @@ source .venv/bin/activate</code></pre>
         </tbody>
       </table>
     </div>
-    <p class="fine" style="margin-top:10px">Every command also writes an HTML report and a CSV into <code>private/output/</code>.</p>
-    <div class="callout">Make it yours: genre bins live in <code>buckets.toml</code>, quality thresholds in <code>quality.toml</code>, energy rules in <code>energy.toml</code> and buy-list rules in <code>buylist.toml</code>. They&rsquo;re plain text with comments, so open any of them in TextEdit.</div>
+    <p class="fine" style="margin-top:10px">Commands also write an HTML report and a CSV into <code>private/output/</code>. The buy list and upgrades checklist are Terminal-only for now.</p>
+    </details>
 
     <h3 style="margin-top:28px">Spotify (optional)</h3>
     <ol class="steps">
@@ -357,13 +417,13 @@ source .venv/bin/activate</code></pre>
       <div class="card">
         <span class="num">A</span>
         <h3>Load the new tags</h3>
-        <p>After <code>crate tag --write</code>: select the changed tracks in Rekordbox, right-click, and choose <b>Reload Tag</b>. Cue points and beatgrids aren&rsquo;t affected. WAV files are skipped, because WAV tags are unreliable; edit those inside Rekordbox instead.</p>
+        <p>After a write: select the changed tracks in Rekordbox, right-click, and choose <b>Reload Tag</b>. Cue points and beatgrids aren&rsquo;t affected. WAV files are skipped, because WAV tags are unreliable; edit those inside Rekordbox instead.</p>
       </div>
       <div class="card">
         <span class="num">B</span>
         <h3>Import the playlists</h3>
         <p>1. File &rarr; Library &rarr; Backup Library first.<br>
-           2. Preferences &rarr; Advanced &rarr; Database &rarr; rekordbox xml: choose the <code>crate-playlists-&hellip;.xml</code> from <code>private/output</code>.<br>
+           2. Preferences &rarr; Advanced &rarr; Database &rarr; rekordbox xml: choose the <code>crate-playlists-&hellip;.xml</code> from <code>OCDJ/private/output</code> (the app shows the exact file after <b>Build Rekordbox playlists</b>).<br>
            3. Preferences &rarr; View: tick <b>rekordbox xml</b> so it appears in the sidebar.<br>
            4. Open rekordbox xml &rarr; Playlists &rarr; crate, right-click a playlist &rarr; <b>Import Playlist</b>.</p>
         <p><b>Import playlists only. Never import the whole collection from this file.</b></p>
@@ -383,9 +443,11 @@ source .venv/bin/activate</code></pre>
     <span class="label">FAQ</span>
     <h2>Questions</h2>
     <details><summary>Does it cost anything?</summary><p>No. OCDJ is free and open source. It uses free music databases, and Gemini&rsquo;s free tier for the optional vibes step. A Spotify buy list needs Spotify Premium (Spotify&rsquo;s rule for personal apps); the CSV option doesn&rsquo;t.</p></details>
-    <details><summary>Will it mess up my cue points or my folders?</summary><p>No. It never writes to the Rekordbox database and never moves, renames or deletes files. Tag changes only happen with <code>--write</code>, after a backup, and <code>crate restore-tags --all</code> undoes them.</p></details>
+    <details><summary>Will it mess up my cue points or my folders?</summary><p>No. It never writes to the Rekordbox database and never moves, renames or deletes files. Tags only change when you confirm a write, after a backup, and <code>crate restore-tags --all</code> undoes them.</p></details>
     <details><summary>Why are so many of my files &ldquo;Suspect&rdquo;?</summary><p>Many downloads are 320 kbps files made from a lower-bitrate source. You can see it as a hard cutoff around 19 kHz instead of the 20 kHz or more of a real 320. Suspect means &ldquo;worth a listen&rdquo;, not &ldquo;bad&rdquo;. The thresholds are in <code>quality.toml</code>.</p></details>
     <details><summary>How long does the first tagging run take?</summary><p>MusicBrainz allows one request per second, so expect a few hours per few thousand tracks. Every lookup is cached and runs can be stopped and resumed, so later runs only process new or changed tracks.</p></details>
+    <details><summary>Is the app online? Can other people see my library?</summary><p>No. The app is served by your own Mac at <code>127.0.0.1</code>, which only your computer can reach. This website just links to it. Your library, decisions and keys never leave your Mac, except for the track lookups sent to the music databases (and Gemini, if you turn on vibes).</p></details>
+    <details><summary>The Open my library link doesn&rsquo;t load</summary><p>The background app isn&rsquo;t running. Open Terminal and run <code>cd ~/OCDJ &amp;&amp; .venv/bin/crate app</code>, which starts it and opens it. To keep it running from login, run <code>.venv/bin/crate service install</code> again. If your music is on an external drive or in Documents, macOS may block the background app from reading it; use <code>crate app</code> from Terminal instead.</p></details>
     <details><summary>Windows? Serato? Traktor?</summary><p>OCDJ is built and tested on macOS with Rekordbox. The audit, buy list and file tagging aren&rsquo;t tied to Rekordbox, but the playlist import and the library reading are. Contributions are welcome on GitHub.</p></details>
     <details><summary>Can I use it with an AI assistant?</summary><p>Yes. OCDJ includes a local MCP server with read-only tools (search your library, build a buy list, quality report) for Claude, Gemini CLI and other MCP clients. See AGENTS.md in the repo.</p></details>
   </section>

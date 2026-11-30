@@ -357,6 +357,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/favicon.ico":
             ico = Path(__file__).resolve().parents[2] / "docs" / "favicon.ico"
             return self._send(200, ico.read_bytes(), "image/x-icon") if ico.is_file() else self._send(404, b"", "text/plain")
+        if path == "/manifest.webmanifest":
+            return self._send(200, (APP_HTML.parent / "manifest.webmanifest").read_bytes(), "application/manifest+json")
+        if path == "/icon.png":
+            return self._send(200, (APP_HTML.parent / "icon.png").read_bytes(), "image/png")
         if path == "/api/library":
             return self._json(self.app.library())
         if path == "/api/job":
