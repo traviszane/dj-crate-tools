@@ -81,7 +81,7 @@ def cmd_tag(args, config, cache) -> int:
 
     ordered = queue_order(tracks)
     process(ordered, config, cache, Http(config, cache), limit=args.limit, log=_say)
-    results = results_for(tracks, cache)
+    results = results_for(tracks, cache, config)
     sample = None
     if args.limit is not None:
         # Report on the tracks this sample covers (in queue order), not the whole library.
@@ -135,7 +135,7 @@ def cmd_playlists(args, config, cache) -> int:
     from .tagger import final_origin, results_for
 
     tracks = load_library(config, cache, source=args.source)
-    results = results_for(tracks, cache)
+    results = results_for(tracks, cache, config)
     rules = rules_from(config)
     info, upgrade_keys = {}, set()
     for t in tracks:

@@ -22,8 +22,8 @@ _GRADE_WORDS = {"lossless": "Lossless", "320": "True 320", "true": "True 320", "
                 "low bitrate": "Low bitrate", "lowbitrate": "Low bitrate"}
 
 
-def records(tracks, cache, quality_rules: dict | None = None) -> list[dict]:
-    results = results_for(tracks, cache)
+def records(tracks, cache, quality_rules: dict | None = None, config=None) -> list[dict]:
+    results = results_for(tracks, cache, config)
     out = []
     for t in tracks:
         r = results.get(t.key, {})

@@ -29,7 +29,7 @@ _HASHTAG = re.compile(r"(?<!\S)#[\w\-]+")
 
 # Bump when lookup/analysis logic changes, so every track is looked up again (HTTP responses
 # stay cached, so unchanged queries cost nothing).
-ANALYSIS_VERSION = "2"
+ANALYSIS_VERSION = "3"
 
 
 def fingerprint(t: Track) -> str:
@@ -75,14 +75,8 @@ def analyze(t: Track, found: dict, config, buckets: Buckets, errors: list[str] |
     label = (dg.get("labels") or [""])[0]
     isrc = t.isrc or (mb.get("isrcs")[0] if len(mb.get("isrcs") or []) == 1 else "")
 
-    b = buckets.classify(collect_tags(trusted, t.genre), year or t.year)
-    max_tags = int(config.section("lookups").get("max_genre_tags", 6))
-    genre_names = [g for g in b.mapped + b.unmapped if not buckets.is_bucket(g)]
-    genre_tags = []
-    for g in genre_names:
-        h = hashtag(g)
-        if h and h not in genre_tags:
-            genre_tags.append(h)
+    genre_inputs = collect_tags(trusted, t.genre)
+    bucket_year = year or t.year
     origin = combine(gather_clues(trusted, t.artist, t.title, isrc))
     return {
         "status": status,
@@ -93,14 +87,26 @@ def analyze(t: Track, found: dict, config, buckets: Buckets, errors: list[str] |
         "year": year,
         "label": label,
         "isrc": isrc,
-        "bucket": b.bucket,
-        "bucket_weights": b.weights,
-        "unmapped": b.unmapped,
-        "genre_tags": genre_tags[:max_tags],
+        "genre_inputs": [list(x) for x in genre_inputs],
+        "bucket_year": bucket_year,
         "origin": origin.to_dict(),
         "errors": errors or [],
         "time": time.strftime("%Y-%m-%d %H:%M"),
-    }
+    } | bucketing(genre_inputs, bucket_year, buckets, config)
+
+
+def bucketing(genre_inputs, year: int, buckets: Buckets, config) -> dict:
+    """Bucket, unmapped genres and genre hashtags from stored genre evidence. Cheap, so it is
+    recomputed whenever results are read: edits to buckets.toml apply without new lookups."""
+    b = buckets.classify([(g, float(w)) for g, w in genre_inputs], year)
+    max_tags = int(config.section("lookups").get("max_genre_tags", 6))
+    genre_tags: list[str] = []
+    for g in b.mapped + b.unmapped:
+        h = hashtag(g)
+        if h and not buckets.is_bucket(g) and h not in genre_tags:
+            genre_tags.append(h)
+    return {"bucket": b.bucket, "bucket_weights": b.weights, "unmapped": b.unmapped,
+            "genre_tags": genre_tags[:max_tags]}
 
 
 def process(tracks: list[Track], config, cache: Cache, http, limit: int | None = None,
@@ -123,12 +129,18 @@ def process(tracks: list[Track], config, cache: Cache, http, limit: int | None =
     return done
 
 
-def results_for(tracks: list[Track], cache: Cache) -> dict[str, dict]:
+def results_for(tracks: list[Track], cache: Cache, config=None) -> dict[str, dict]:
+    """Saved results for unchanged tracks. With config, buckets are recomputed from the current
+    buckets.toml."""
+    buckets = Buckets(config.settings("buckets")) if config is not None else None
     out = {}
     for t in tracks:
         hit = cache.get("tag_state", t.key)
         if hit and hit.get("fp") == fingerprint(t):
-            out[t.key] = hit["result"]
+            r = hit["result"]
+            if buckets is not None and "genre_inputs" in r:
+                r = r | bucketing(r["genre_inputs"], r.get("bucket_year", 0), buckets, config)
+            out[t.key] = r
     return out
 
 

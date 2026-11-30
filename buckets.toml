@@ -22,6 +22,7 @@ genres = [
   "hard techno", "peak time techno", "trance", "progressive trance", "hard dance", "eurodance",
   "italo disco", "electronica / house", "piano house", "vocal house", "garage house",
   "french house", "filter house", "lo-fi house", "breaks", "breakbeat", "electro",
+  "hip house", "electroclash", "minimal techno", "electro-disco", "alternative dance", "hard house", "hard trance", "progressive breaks", "ghettotech", "donk", "bleep", "tribal house"
 ]
 
 [[bucket]]
@@ -31,6 +32,7 @@ genres = [
   "alternative r&b", "neo soul", "neo-soul", "soul", "boom bap", "drill", "uk drill",
   "grime", "gangsta", "conscious", "southern hip hop", "west coast hip hop", "east coast hip hop",
   "jersey club", "baltimore club", "phonk", "cloud rap", "pop rap", "funk / soul",
+  "japanese hip hop", "electro hop"
 ]
 
 [[bucket]]
@@ -39,6 +41,7 @@ genres = [
   "pop", "synth-pop", "synthpop", "electropop", "indie pop", "k-pop", "j-pop", "c-pop",
   "mandopop", "cantopop", "city pop", "europop", "teen pop", "art pop", "dream pop",
   "pop rock", "mashup", "open format", "top 40", "party", "anime",
+  "anison", "hi-nrg"
 ]
 
 [[bucket]]
@@ -57,6 +60,7 @@ genres = [
   "rock", "indie", "indie rock", "alternative", "alternative rock", "post-punk", "new wave",
   "punk", "garage rock", "britpop", "shoegaze", "psychedelic rock", "classic rock", "hard rock",
   "metal", "grunge", "emo", "pop punk",
+  "soft rock"
 ]
 
 [[bucket]]
@@ -66,6 +70,7 @@ genres = [
   "bass house", "uk bass", "future bass", "trap (edm)", "riddim", "breakcore", "footwork",
   "juke", "idm", "experimental", "glitch", "electronica", "leftfield", "halftime",
   "hardstyle", "hardcore", "gabber", "jersey club (edm)", "wave", "electro (bass)",
+  "future garage", "synthwave", "ambient techno"
 ]
 
 [[bucket]]
@@ -100,4 +105,5 @@ tags = [
   "male vocalists", "vocal", "instrumental", "remix", "cover", "check out", "good", "best",
   "electronic music", "music", "dj", "dance music", "beatport", "unknown", "other", "misc",
   "stage & screen", "non-music", "children's", "brass & military", "folk, world, & country",
+  "club", "test", "peak", "2020s", "2024", "rush", "data & other", "abstract", "theme", "field recording", "happy"
 ]

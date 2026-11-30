@@ -244,3 +244,19 @@ def test_default_overwrite_from_config(project, config, cache, monkeypatch, caps
     build_scene(project)
     assert cli.main(["tag"]) == 0 and seen["overwrite"] == {"genre"}
     assert cli.main(["tag", "--overwrite", ""]) == 0 and seen["overwrite"] == set()
+
+
+def test_bucket_edits_apply_without_new_lookups(scene, config, cache, monkeypatch):
+    from crate.config import load_config
+
+    p, lib = scene
+    process(lib, config, cache, FakeHttp(standard_routes(LOOKUP_DB), cache), log=lambda *a: None)
+    rain = next(t for t in lib if t.path == str(p["rain"]))
+    assert results_for(lib, cache, config)[rain.key]["bucket"] == "House / Dance"
+    custom = config.root / "my-buckets.toml"
+    custom.write_text('[[bucket]]\nname = "Deep Stuff"\ngenres = ["deep house"]\n')
+    (config.root / "private" / "local.toml").write_text(f'[paths]\nbuckets = "{custom}"\n')
+    cfg2 = load_config()
+    assert pending(lib, cache) == []  # no new lookups needed
+    r = results_for(lib, cache, cfg2)[rain.key]
+    assert r["bucket"] == "Deep Stuff" and "house" in r["unmapped"]

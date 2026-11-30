@@ -33,7 +33,7 @@ def search_my_library(query: str, limit: int = 25) -> dict:
 
     config, cache, tracks = _context()
     try:
-        return search(records(tracks, cache, config.settings("quality")), query, limit)
+        return search(records(tracks, cache, config.settings("quality"), config), query, limit)
     finally:
         cache.close()
 
