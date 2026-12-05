@@ -81,6 +81,8 @@
   main { padding: 16px 18px 120px; }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
   .chip { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; cursor: pointer; text-align: left; min-width: 108px; }
+  .fixbox { border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 10px; padding: 12px 14px; margin: 12px 0; }
+  .fixbox .diff { margin: 6px 0 4px; }
   .chip b { display: block; font-size: 20px; line-height: 1.1; }
   .chip span { font-size: 11.5px; color: var(--muted); }
   .chip[aria-pressed=true] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
@@ -250,6 +252,7 @@
   <select id="bulkBin"><option value="">Set bin&hellip;</option></select>
   <button class="btn" data-bulk="accept">Accept match</button>
   <button class="btn" data-bulk="reject">Reject match</button>
+  <button class="btn" data-bulk="fixtags" title="Write the found Artist/Title over mixed-up tags (only tracks that have a fix)">Fix artist &amp; title</button>
   <button class="btn" data-bulk="skip">Skip</button>
   <button class="btn" data-bulk="unskip">Unskip</button>
   <button class="btn" data-bulk="clear">Clear my decisions</button>
@@ -320,6 +323,7 @@ function chips() {
     ["not_found", n((r) => r.status === "not_found"), "Not found"],
     ["matched", n((r) => r.status === "matched"), "Matched"],
     ["not_looked_up", n((r) => r.status === "not_looked_up"), "Not looked up yet"],
+    ["tagfix", n((r) => r.tag_fix && !r.decision.fix_tags), "Tags mixed up"],
     ["ready", n(isReady), "Ready to write"],
     ["written", n((r) => r.written_at), "Written"],
   ];
@@ -334,6 +338,7 @@ function filtered() {
     if (chip === "not_found" && r.status !== "not_found") return false;
     if (chip === "matched" && r.status !== "matched") return false;
     if (chip === "not_looked_up" && r.status !== "not_looked_up") return false;
+    if (chip === "tagfix" && !(r.tag_fix && !r.decision.fix_tags)) return false;
     if (chip === "ready" && !isReady(r)) return false;
     if (chip === "written" && !r.written_at) return false;
     if (st && r.status !== st) return false;
@@ -396,7 +401,8 @@ function bulkBar() {
 // ---- drawer -----------------------------------------------------------------------------
 function openDrawer(key) {
   const r = DATA.byKey[key]; if (!r) return; openKey = key;
-  const fields = [["genre", "Genre"], ["comments", "Comments"], ["label", "Label"], ["year", "Year"], ["isrc", "ISRC"], ["rating", "Rating"]];
+  const fields = [...(r.changes.artist !== undefined || r.changes.title !== undefined ? [["artist", "Artist"], ["title", "Title"]] : []),
+    ["genre", "Genre"], ["comments", "Comments"], ["label", "Label"], ["year", "Year"], ["isrc", "ISRC"], ["rating", "Rating"]];
   const diff = fields.map(([f, name]) => {
     const now = r.current[f], next = r.changes[f];
     if (next === undefined) return `<tr><td class="k">${name}</td><td class="same" colspan="2">${esc(now || "—")}${r.kept[f] ? ` <span class="muted">(kept yours; suggestion: ${esc(r.kept[f][1])})</span>` : ""}</td></tr>`;
@@ -417,8 +423,17 @@ function openDrawer(key) {
     <table class="diff">${diff}</table>
     ${r.written_at ? `<p class="note">Written ${esc(r.written_at)}.${r.written_pending_reload ? " In Rekordbox, select it and choose Reload Tag." : ""}</p>` : ""}
     ${r.status === "needs_review" ? `<p class="note">Not sure this is the same track. Check the links below. If you accept, it gets ${r.if_accepted_bucket ? `the bin <b>${esc(r.if_accepted_bucket)}</b> plus` : ""} the genres, label, year and origin from these sources.</p>` : ""}
-    ${r.found_as ? (() => { const c = Object.values(r.candidates).filter((c) => c.found_as === r.found_as).sort((x, y) => (y.score || 0) - (x.score || 0))[0] || {};
-      return `<p class="note">This file&rsquo;s Artist/Title tags look mixed up, so OCDJ read them as <b>${esc(r.found_as)}</b> and found <b>${esc(c.artist || "")} &ndash; ${esc(c.title || "")}</b>. You may want to fix the tags in Rekordbox.</p>`; })() : ""}
+    ${r.tag_fix ? `<div class="fixbox">
+      <span class="label">Artist / Title look mixed up</span>
+      <table class="diff">
+        <tr><td class="k">Artist</td><td class="was">${esc(r.current.artist || "—")}</td><td class="will">${esc(r.tag_fix.artist)}</td></tr>
+        <tr><td class="k">Title</td><td class="was">${esc(r.current.title || "—")}</td><td class="will">${esc(r.tag_fix.title)}</td></tr>
+      </table>
+      <p class="note">Read as <b>${esc(r.found_as)}</b>, then found on the sites below.${r.wav ? " This is a WAV file, so fix it by hand in Rekordbox." : ""}</p>
+      ${r.wav ? "" : r.decision.fix_tags
+        ? `<button class="btn primary" data-act="fixtags" data-val="">Fix accepted &middot; undo</button>`
+        : `<button class="btn primary" data-act="fixtags" data-val="1">Fix artist &amp; title</button>`}
+    </div>` : r.found_as && r.status !== "matched" ? `<p class="note">The Artist/Title tags look mixed up (read as <b>${esc(r.found_as)}</b>). Accept the match below to get a fix for them.</p>` : ""}
     <span class="label">Found on</span>
     <div class="cands">${cands || '<span class="muted">No match on MusicBrainz, Discogs or Last.fm.</span>'}</div>
     ${r.status !== "not_looked_up" ? `<div style="margin:12px 0;display:flex;gap:8px;flex-wrap:wrap">
@@ -449,12 +464,12 @@ async function confirmWrite(keys) {
   if (!keys.length) return toast("Nothing to write.");
   $("modalBox").innerHTML = `<p class="note">Checking ${keys.length} track${keys.length === 1 ? "" : "s"}&hellip;</p>`; $("modal").classList.add("on");
   let p; try { p = await api("/api/preview", { keys }); } catch (e) { closeModal(); return toast(esc(e.message)); }
-  const names = { genre: "Genre (bin)", comments: "Comments (#tags)", label: "Label", year: "Year", isrc: "ISRC", rating: "Rating" };
+  const names = { artist: "Artist (your accepted fix)", title: "Title (your accepted fix)", genre: "Genre (bin)", comments: "Comments (#tags)", label: "Label", year: "Year", isrc: "ISRC", rating: "Rating" };
   const fl = Object.entries(p.fields).map(([f, n]) => `<li>${esc(names[f] || f)}: ${n} file${n === 1 ? "" : "s"}</li>`).join("");
   $("modalBox").innerHTML = p.files ? `
     <h3>Write tags to ${p.files} file${p.files === 1 ? "" : "s"}?</h3>
     <ul>${fl}</ul>
-    <p class="note">Each file&rsquo;s current tags are backed up first. Titles, artists, audio, cue points and beatgrids are not touched.${p.wav_skipped ? ` ${p.wav_skipped} WAV file(s) will be skipped.` : ""}${p.skipped ? ` ${p.skipped} skipped track(s) left alone.` : ""}</p>
+    <p class="note">Each file&rsquo;s current tags are backed up first. ${p.fields.artist || p.fields.title ? "Artist and Title change only where you accepted a fix." : "Titles and artists are not touched."} Audio, cue points and beatgrids are never touched.${p.wav_skipped ? ` ${p.wav_skipped} WAV file(s) will be skipped.` : ""}${p.skipped ? ` ${p.skipped} skipped track(s) left alone.` : ""}</p>
     ${p.in_rekordbox ? `<p class="note">${p.in_rekordbox} of these are in Rekordbox: afterwards, select them there and choose <b>Reload Tag</b>.</p>` : ""}
     <label class="toggle" style="margin:10px 0"><input type="checkbox" id="ack"> I&rsquo;ve reviewed these changes</label>
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="btn" data-close-modal>Cancel</button><button class="btn primary" id="doWrite" disabled>Write ${p.files} file${p.files === 1 ? "" : "s"}</button></div>`
@@ -531,6 +546,13 @@ document.addEventListener("click", (e) => {
     const keys = [...selected], a = b.dataset.bulk;
     if (a === "none") { selected.clear(); render(); return; }
     if (a === "write") { confirmWrite(keys); return; }
+    if (a === "fixtags") {
+      const fixable = keys.filter((k) => DATA.byKey[k] && DATA.byKey[k].tag_fix);
+      if (!fixable.length) { toast("None of the selected tracks have mixed-up tags to fix."); return; }
+      decide(fixable, { fix_tags: true });
+      if (fixable.length < keys.length) toast(`${fixable.length} of ${keys.length} selected tracks have a fix; the others were left alone.`);
+      return;
+    }
     const patch = { accept: { match: "accept" }, reject: { match: "reject" }, skip: { skip: true }, unskip: { skip: false }, clear: { clear: true } }[a];
     decide(keys, patch); return;
   }
@@ -567,6 +589,7 @@ $("drawer").addEventListener("click", (e) => {
   if (b.dataset.act === "close") closeDrawer();
   else if (b.dataset.act === "match") decide(k, { match: b.dataset.val });
   else if (b.dataset.act === "clear") decide(k, { clear: true });
+  else if (b.dataset.act === "fixtags") decide(k, { fix_tags: b.dataset.val ? true : null });
   else if (b.dataset.act === "write") confirmWrite(k);
 });
 $("drawer").addEventListener("change", (e) => {

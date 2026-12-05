@@ -16,6 +16,7 @@ server. Open source for other DJs; $0 to run. See README.md for usage.
 - Never write to the Rekordbox database (read it only from a copy). Never move, rename or delete music files.
 - Tag writes only with `crate tag --write`, after backing up that file's tags; never overwrite the
   owner's fields unless `--overwrite` names them; never write WAV tags; ratings only for unrated tracks.
+  Artist/Title are written only for a scrambled-tag fix the owner accepted in `crate app` (`fix_tags` decision).
 - The playlists XML carries no cues, grids, ratings or play counts.
 - Gemini daily cap is enforced via `ask(..., on_attempt=usage.take)`; a track is never sent twice.
 - MusicBrainz at most 1 request/second with the configured User-Agent; cache every lookup.

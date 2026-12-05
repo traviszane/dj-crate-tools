@@ -21,7 +21,7 @@ from .buckets import Buckets, collect_tags, hashtag
 from .cache import Cache
 from .library import Track
 from .origin import Origin, apply_ai, combine, gather_clues
-from .matching import readings
+from .matching import fixed_tags, readings
 from .sources import deezer, discogs, itunes, lastfm, musicbrainz
 
 OVERWRITABLE = {"genre", "label", "year", "rating", "isrc"}
@@ -30,7 +30,7 @@ _HASHTAG = re.compile(r"(?<!\S)#[\w\-]+")
 
 # Bump when lookup/analysis logic changes, so every track is looked up again (HTTP responses
 # stay cached, so unchanged queries cost nothing).
-ANALYSIS_VERSION = "5"
+ANALYSIS_VERSION = "7"
 
 
 def fingerprint(t: Track) -> str:
@@ -146,6 +146,12 @@ def analyze(t: Track, found: dict, config, buckets: Buckets, errors: list[str] |
         "errors": errors or [],
         "time": time.strftime("%Y-%m-%d %H:%M"),
     }
+    dz = found.get("deezer") or {}
+    if result["found_as"] and dz.get("found_as") == result["found_as"] and dz.get("score", 0) >= lo:
+        # Scrambled Artist/Title tags: the fix to offer (written only if you accept it).
+        artist, title = fixed_tags(dz.get("artist", ""), dz.get("title", ""), (dz.get("reading") or ["", "", ""])[2])
+        if artist and title and (artist, title) != (t.artist, t.title):
+            result["tag_fix"] = {"artist": artist, "title": title}
     if status == "needs_review":
         # What the track would get if you accept the match in the review app.
         considered = {k: v for k, v in found.items() if v and v.get("score", 0) >= lo}
@@ -208,18 +214,19 @@ def process(tracks: list[Track], config, cache: Cache, http, limit: int | None =
     return done
 
 
-DECISION_FIELDS = {"match", "bucket", "country", "language", "skip"}
+DECISION_FIELDS = {"match", "bucket", "country", "language", "skip", "fix_tags"}
 
 
 def apply_decision(result: dict, decision: dict | None) -> dict:
     """Your review decisions (from `crate app`) always win over lookups:
-    match "accept"/"reject", bucket, country, language, skip (never write this track)."""
+    match "accept"/"reject", bucket, country, language, skip (never write this track),
+    fix_tags (write the found Artist/Title over scrambled ones)."""
     if not decision:
         return result
     r = dict(result)
     r["decision"] = decision
     if decision.get("match") == "reject":
-        r.update(status="rejected", label="", year=0, isrc="", bucket="", genre_tags=[], unmapped=[])
+        r.update(status="rejected", label="", year=0, isrc="", bucket="", genre_tags=[], unmapped=[], tag_fix=None)
     elif decision.get("match") == "accept":
         r["status"] = "matched"
     if decision.get("bucket"):
@@ -298,8 +305,8 @@ def plan_track(t: Track, result: dict, vibe: dict | None, state: dict, buckets: 
         return plan
 
     def propose(field: str, current, value, user_value_ok) -> None:
-        if value in (None, "", 0) or current == value:
-            return
+        if value in (None, "", 0) or current == value or prev.get(field) == value:
+            return  # nothing to change, or written already (Rekordbox may not show it until Reload Tag)
         mine = current in (None, "", 0) or current == prev.get(field) or user_value_ok
         if mine or field in overwrite:
             plan["set"][field] = value
@@ -314,6 +321,13 @@ def plan_track(t: Track, result: dict, vibe: dict | None, state: dict, buckets: 
         plan["kept"]["genre"] = (t.genre, result.get("bucket"))
     elif result["status"] == "matched" or result.get("bucket"):
         propose("genre", t.genre, result.get("bucket"), False)
+    fix = result.get("tag_fix") if result["status"] == "matched" else None
+    if fix:
+        plan["fix"] = fix
+        if (result.get("decision") or {}).get("fix_tags"):
+            for f in ("artist", "title"):
+                if fix[f] != getattr(t, f) and prev.get(f) != fix[f]:
+                    plan["set"][f] = fix[f]
     if result["status"] == "matched":
         propose("label", t.label, result.get("label"), False)
         propose("year", t.year, result.get("year"), False)

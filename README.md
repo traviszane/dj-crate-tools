@@ -62,6 +62,9 @@ share > Install page as app, or Safari File > Add to Dock. `crate service uninst
    go into Comments, origin, language and quality grade. Click a row for the full before/after,
    the matches it found (with links) and your options. Start with the *Needs review* and *No bin* chips.
 3. **Decide.** Accept or reject a match, choose a bin, fix country or language, or skip a track.
+   The *Tags mixed up* chip lists files whose Artist/Title are scrambled (e.g. no artist and
+   Title `Gunk - Overmono`), with the fix OCDJ found; **Fix artist & title** (one track or in bulk)
+   writes it on your next write. Artist and Title never change unless you accept a fix.
    Select several rows to do it in bulk. The *Unmapped genres* tab sends a genre to a bin (it
    edits `buckets.toml` for you). Your decisions always win over lookups, in the app and in the
    `crate` commands. A bin you set yourself (Genre already a bin name) is never replaced.

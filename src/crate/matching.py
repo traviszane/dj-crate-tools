@@ -225,6 +225,19 @@ def readings(artist: str, title: str, mix: str = "") -> list[tuple[str, str, str
     return uniq
 
 
+def fixed_tags(found_artist: str, found_title: str, reading_mix: str = "") -> tuple[str, str]:
+    """Artist/Title to write for a track whose tags were scrambled: the names as the source
+    has them, keeping the mix from your file (Rekordbox has no mix field, so it goes in the
+    title as "Title (Mix)") unless the source's title already names it."""
+    # The source's own "(Extended Mix)"-style labels are dropped: the file may be another plain cut.
+    title = re.sub(r"\s*[\(\[]([^\)\]]*)[\)\]]", lambda m: "" if fold(m.group(1)) in PLAIN_MIXES else m.group(0),
+                   (found_title or "").strip()).strip()
+    mix = (reading_mix or "").strip(" -()[]")
+    if mix and fold(mix) not in fold(title):
+        title = f"{title} ({mix})"
+    return (found_artist or "").strip(), title
+
+
 @dataclass
 class Match:
     score: float

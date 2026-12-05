@@ -150,8 +150,8 @@ def restore_tags(path: Path, backups: Path, which: str = "original") -> Path:
 # --- writing ----------------------------------------------------------------------------------
 
 def write_tags(path: Path, fields: dict) -> list[str]:
-    """fields may hold: genre, comments, label, year, isrc, rating (1-5). Returns fields written.
-    Title/artist are never touched."""
+    """fields may hold: genre, comments, label, year, isrc, rating (1-5), and artist/title (only
+    when you accepted a fix for scrambled tags in the review app). Returns fields written."""
     import mutagen
 
     kind = kind_of(path)
@@ -159,7 +159,7 @@ def write_tags(path: Path, fields: dict) -> list[str]:
         return []
     written = []
     if kind in ID3_KINDS:
-        from mutagen.id3 import COMM, ID3, POPM, TCON, TDRC, TPUB, TSRC, ID3NoHeaderError
+        from mutagen.id3 import COMM, ID3, POPM, TCON, TDRC, TIT2, TPE1, TPUB, TSRC, ID3NoHeaderError
 
         if kind == "mp3":
             try:
@@ -172,6 +172,10 @@ def write_tags(path: Path, fields: dict) -> list[str]:
             if audio.tags is None:
                 audio.add_tags()
             tags = audio.tags
+        if "artist" in fields:
+            tags.setall("TPE1", [TPE1(encoding=3, text=[fields["artist"]])])
+        if "title" in fields:
+            tags.setall("TIT2", [TIT2(encoding=3, text=[fields["title"]])])
         if "genre" in fields:
             tags.setall("TCON", [TCON(encoding=3, text=[fields["genre"]])])
         if "label" in fields:
@@ -196,7 +200,7 @@ def write_tags(path: Path, fields: dict) -> list[str]:
         audio = mutagen.File(path)
         if audio.tags is None:
             audio.add_tags()
-        names = {"genre": "GENRE", "label": "LABEL", "year": "DATE", "isrc": "ISRC", "comments": "COMMENT"}
+        names = {"artist": "ARTIST", "title": "TITLE", "genre": "GENRE", "label": "LABEL", "year": "DATE", "isrc": "ISRC", "comments": "COMMENT"}
         for k, tag in names.items():
             if k in fields:
                 audio.tags[tag] = [str(fields[k])]
@@ -212,6 +216,10 @@ def write_tags(path: Path, fields: dict) -> list[str]:
         audio = MP4(path)
         if audio.tags is None:
             audio.add_tags()
+        if "artist" in fields:
+            audio.tags["\xa9ART"] = [fields["artist"]]
+        if "title" in fields:
+            audio.tags["\xa9nam"] = [fields["title"]]
         if "genre" in fields:
             audio.tags["\xa9gen"] = [fields["genre"]]
         if "comments" in fields:

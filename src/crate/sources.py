@@ -229,7 +229,9 @@ def deezer(http, readings: list[tuple[str, str, str, str]]) -> dict | None:
     if tr.get("_not_found") or tr.get("error"):
         tr = best
     # Score again with every credited artist (the search result lists only the main one).
-    names = ", ".join(c.get("name", "") for c in tr.get("contributors", []) or []) or (best.get("artist") or {}).get("name", "")
+    credited = list(dict.fromkeys(c.get("name", "").strip() for c in tr.get("contributors", []) or [] if c.get("name")))
+    credited = [n for i, n in enumerate(credited) if n.lower() not in {m.lower() for m in credited[:i]}]
+    names = ", ".join(credited) or (best.get("artist") or {}).get("name", "")
     s = max(best_score, score(parse(*best_want), parse(names, tr.get("title", best.get("title", "")))))
     album_id = (tr.get("album") or best.get("album") or {}).get("id")
     album = http.get_json(f"{DEEZER}/album/{album_id}", None, cache_ns="deezer") if album_id else {}
@@ -246,6 +248,7 @@ def deezer(http, readings: list[tuple[str, str, str, str]]) -> dict | None:
         "label": album.get("label", "") or "",
         "year": int(date[:4]) if date[:4].isdigit() else 0,
         "found_as": best_how,
+        "reading": list(best_want),  # the (artist, title, mix) reading that matched
         "url": tr.get("link") or best.get("link", ""),
     }
 

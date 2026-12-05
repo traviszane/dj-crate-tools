@@ -82,7 +82,7 @@ class App:
                     "folder": t.folder, "in_rekordbox": t.in_rekordbox, "rating": t.rating, "plays": t.play_count,
                     "kind": t.kind, "bitrate": t.bitrate, "wav": t.is_wav, "playlists": t.playlists,
                     "grade": audit["grade"] if audit else "", "cutoff": audit.get("cutoff_khz") if audit else None,
-                    "current": {"genre": t.genre, "comments": t.comments, "label": t.label,
+                    "current": {"artist": t.artist, "title": t.title, "genre": t.genre, "comments": t.comments, "label": t.label,
                                 "year": t.year or "", "isrc": t.isrc, "rating": t.rating or ""},
                     "status": "not_looked_up", "confidence": 0, "bucket": "", "tags": [], "changes": {},
                     "kept": {}, "country": "", "language": "", "origin_confidence": "", "candidates": {},
@@ -99,7 +99,7 @@ class App:
                         kept={k: list(v) for k, v in plan["kept"].items()},
                         country=o.get("country", ""), language=o.get("language", ""),
                         origin_confidence=o.get("confidence", ""), candidates=r.get("candidates", {}),
-                        found_as=r.get("found_as", ""),
+                        found_as=r.get("found_as", ""), tag_fix=plan.get("fix"),
                         skip=bool(plan.get("skipped")), unmapped=r.get("unmapped", []),
                     )
                     if r.get("if_accepted") and r["status"] == "needs_review":

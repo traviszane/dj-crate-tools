@@ -65,3 +65,64 @@ def test_rekordbox_sampler_loops_are_not_tracks():
     assert is_rekordbox_sample(Track(key="k", path="/Users/x/Music/rekordbox/Sampler/GROOVE CIRCUIT/PRESET/Kit/House1.wav"))
     assert is_rekordbox_sample(Track(key="k", artist="rekordbox", genre="Loop Samples"))
     assert not is_rekordbox_sample(Track(key="k", artist="Kerri Chandler", path="/Music/DJ Library/Rain.mp3"))
+
+
+# --- fixing scrambled Artist/Title ------------------------------------------------------------
+
+from crate.matching import fixed_tags  # noqa: E402
+from crate.tagger import apply_decision, plan_track  # noqa: E402
+
+
+def test_fixed_tags_keep_the_mix_from_the_file():
+    assert fixed_tags("DeLacy", "Hideaway", "Deep Dish Radio Edit") == ("DeLacy", "Hideaway (Deep Dish Radio Edit)")
+    assert fixed_tags("Cookie, Dave Lee", "Choose Me (Joey Negro Club Mix)", "Joey Negro Club Mix") == \
+        ("Cookie, Dave Lee", "Choose Me (Joey Negro Club Mix)")
+    assert fixed_tags("Overmono", "Gunk", "") == ("Overmono", "Gunk")
+
+
+def test_fix_is_offered_but_written_only_when_accepted(config):
+    t = Track(key="k", title="Gunk - Overmono")
+    r, _ = find(t, config)
+    assert r["tag_fix"] == {"artist": "Overmono", "title": "Gunk"}
+    b = Buckets(config.settings("buckets"))
+    plan = plan_track(t, r, None, {}, b, set())
+    assert plan["fix"] == r["tag_fix"] and "artist" not in plan["set"] and "title" not in plan["set"]
+    plan = plan_track(t, apply_decision(r, {"fix_tags": True}), None, {}, b, set())
+    assert plan["set"]["artist"] == "Overmono" and plan["set"]["title"] == "Gunk"
+    # Written already, Rekordbox not reloaded yet: not proposed again.
+    state = {"written": {"artist": "Overmono", "title": "Gunk"}}
+    plan = plan_track(t, apply_decision(r, {"fix_tags": True}), None, state, b, set())
+    assert "artist" not in plan["set"] and "title" not in plan["set"]
+
+
+def test_no_fix_for_well_tagged_or_rejected_tracks(config):
+    http = FakeHttp(standard_routes({"rain": {"artist": "Kerri Chandler", "genres": ["deep house"], "lastfm_tags": ["deep house"]}}))
+    t = Track(key="k", artist="Kerri Chandler", title="Rain")
+    found, errors = lookup(t, http)
+    assert "tag_fix" not in analyze(t, found, config, Buckets(config.settings("buckets")), errors)
+    r, _ = find(Track(key="k", title="Gunk - Overmono"), config)
+    rejected = apply_decision(r, {"match": "reject", "fix_tags": True})
+    assert "artist" not in plan_track(Track(key="k", title="Gunk - Overmono"), rejected, None, {},
+                                      Buckets(config.settings("buckets")), set())["set"]
+
+
+def test_artist_title_written_and_restorable(tmp_path):
+    import mutagen
+
+    from crate.tagio import backup_tags, restore_tags, write_tags
+    from fakes import fake_mp3, tag_mp3
+
+    f = tag_mp3(fake_mp3(tmp_path / "x.mp3"), title="Gunk - Overmono")
+    backup_tags(f, tmp_path / "b")
+    write_tags(f, {"artist": "Overmono", "title": "Gunk"})
+    tags = mutagen.File(f).tags
+    assert str(tags["TPE1"]) == "Overmono" and str(tags["TIT2"]) == "Gunk"
+    restore_tags(f, tmp_path / "b")
+    tags = mutagen.File(f).tags
+    assert str(tags["TIT2"]) == "Gunk - Overmono" and "TPE1" not in tags
+
+
+def test_fixed_title_has_only_the_version_the_file_names():
+    assert fixed_tags("Kerri Chandler", "Bar A Thym (Extended Mix)", "") == ("Kerri Chandler", "Bar A Thym")
+    assert fixed_tags("X", "Song (Original Mix)", "Extended Mix") == ("X", "Song (Extended Mix)")
+    assert fixed_tags("X", "Song (feat. Y)", "") == ("X", "Song (feat. Y)")
