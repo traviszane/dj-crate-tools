@@ -330,6 +330,8 @@ def load_library(config: Config, cache=None, source: str | None = None, rekordbo
                 files[_norm_path(t.path)] = t
     out = []
     for t in rb:
+        if is_rekordbox_sample(t):
+            continue
         f = files.pop(_norm_path(t.path), None) if t.path else None
         if f:
             t.folder = f.folder
@@ -345,6 +347,12 @@ def load_library(config: Config, cache=None, source: str | None = None, rekordbo
         out.append(t)
     out.extend(files.values())
     return out
+
+
+def is_rekordbox_sample(t: Track) -> bool:
+    """Rekordbox's own sampler loops (Music/rekordbox/Sampler, artist "rekordbox"): not tracks."""
+    return "/rekordbox/sampler/" in (t.path or "").lower() or (
+        (t.artist or "").strip().lower() == "rekordbox" and (t.genre or "").strip().lower() == "loop samples")
 
 
 def _norm_path(p: str) -> str:

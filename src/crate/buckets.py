@@ -76,6 +76,9 @@ def collect_tags(found: dict, existing_genre: str = "") -> list[tuple[str, float
     out += [(t, 1.0) for t in mb.get("tags", [])[:5]]
     lf = found.get("lastfm") or {}
     out += [(t, max(2.0 - i * 0.25, 0.5)) for i, t in enumerate(lf.get("tags", [])[:6])]
+    # Deezer (album-level) and iTunes genres are broad ("Dance", "Hip-Hop/Rap"): weak evidence.
+    out += [(g, 1.0) for g in (found.get("deezer") or {}).get("genres", [])[:3]]
+    out += [(g, 1.0) for g in (found.get("itunes") or {}).get("genres", [])[:1]]
     if existing_genre:
         for g in re.split(r"\s*[/,;]\s*", existing_genre):
             if g:

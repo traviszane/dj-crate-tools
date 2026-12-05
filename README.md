@@ -4,7 +4,7 @@ Website and step-by-step install guide: **https://ocdj.traviszane.com** (source 
 The repo is `dj-crate-tools` and the command is `crate`.
 
 Local tools to organize, quality-check and grow a DJ library on a Mac, around Rekordbox.
-Free to run (MusicBrainz, Discogs, Last.fm, Gemini free tier). Your library data stays in `private/`.
+Free to run (MusicBrainz, Discogs, Last.fm, with Deezer and iTunes Search as backups for messy tags, and the Gemini free tier). Your library data stays in `private/`.
 
 | Command | What it does |
 |---|---|

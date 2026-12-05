@@ -188,9 +188,36 @@ def standard_routes(db: dict):
                 return {"error": 6, "message": "Track not found"}
             return {"track": {"name": params["track"], "artist": {"name": d["artist"]},
                               "toptags": {"tag": [{"name": t} for t in d.get("lastfm_tags", [])]}, "url": "https://last.fm/x"}}
+        if "api.deezer.com/search" in url:
+            q = fold_q(params.get("q", ""))
+            hits = [(title, d) for title, d in db.items() if d.get("deezer") and fold_q(title) in q
+                    and fold_q(d["artist"].split(",")[0]) in q]
+            return {"data": [{"id": f"dz-{title}", "title": title.title(), "artist": {"name": d["artist"]},
+                              "album": {"id": f"al-{title}"}, "link": "https://deezer.com/track/1"} for title, d in hits]}
+        if "api.deezer.com/track/" in url:
+            title = url.rsplit("/", 1)[1].removeprefix("dz-")
+            d = db[title]
+            return {"id": f"dz-{title}", "title": title.title(), "isrc": d.get("isrc", ""), "release_date": f"{d.get('year', 2020)}-01-01",
+                    "contributors": [{"name": n.strip()} for n in d["artist"].split(",")], "album": {"id": f"al-{title}"},
+                    "link": "https://deezer.com/track/1"}
+        if "api.deezer.com/album/" in url:
+            title = url.rsplit("/", 1)[1].removeprefix("al-")
+            d = db[title]
+            return {"genres": {"data": [{"name": g} for g in d.get("deezer_genres", ["Dance"])]}, "label": d.get("label", "")}
+        if "itunes.apple.com" in url:
+            q = fold_q(params.get("term", ""))
+            return {"results": [{"artistName": d["artist"], "trackName": title.title(), "primaryGenreName": d["itunes_genre"],
+                                 "releaseDate": "2019-05-01T07:00:00Z", "trackViewUrl": "https://music.apple.com/x"}
+                                for title, d in db.items() if d.get("itunes_genre") and fold_q(title) in q]}
         raise AssertionError(f"unexpected URL {url}")
 
     return route
+
+
+def fold_q(text):
+    from crate.matching import fold
+
+    return fold(text)
 
 
 # --- Spotify ------------------------------------------------------------------------------

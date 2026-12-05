@@ -21,7 +21,8 @@ from .buckets import Buckets, collect_tags, hashtag
 from .cache import Cache
 from .library import Track
 from .origin import Origin, apply_ai, combine, gather_clues
-from .sources import discogs, lastfm, musicbrainz
+from .matching import readings
+from .sources import deezer, discogs, itunes, lastfm, musicbrainz
 
 OVERWRITABLE = {"genre", "label", "year", "rating", "isrc"}
 _HASHTAG = re.compile(r"(?<!\S)#[\w\-]+")
@@ -29,7 +30,7 @@ _HASHTAG = re.compile(r"(?<!\S)#[\w\-]+")
 
 # Bump when lookup/analysis logic changes, so every track is looked up again (HTTP responses
 # stay cached, so unchanged queries cost nothing).
-ANALYSIS_VERSION = "4"
+ANALYSIS_VERSION = "5"
 
 
 def fingerprint(t: Track) -> str:
@@ -48,17 +49,80 @@ def pending(tracks: list[Track], cache: Cache) -> list[Track]:
 
 # --- per-track analysis --------------------------------------------------------------------
 
-def lookup(t: Track, http) -> tuple[dict, list[str]]:
+def _ask(found: dict, errors: list[str], name: str, fn, *args):
+    try:
+        return fn(*args)
+    except Exception as exc:  # noqa: BLE001 - one source failing must not stop the run
+        errors.append(f"{name}: {type(exc).__name__}: {str(exc)[:150]}")
+        return None
+
+
+def _has_genre(found: dict, lo: float) -> bool:
+    return any(v.get("genres") or v.get("styles") or v.get("tags") for v in found.values() if v and v.get("score", 0) >= lo)
+
+
+def _score(v) -> float:
+    return (v or {}).get("score", 0.0)
+
+
+def lookup(t: Track, http, hi: float = 0.85, lo: float = 0.6) -> tuple[dict, list[str]]:
+    """MusicBrainz, Discogs and Last.fm with the tags as they are. If none is sure, the tags
+    are read other ways (see matching.readings) and Deezer resolves them into the real
+    artist/title/ISRC, which the three are then asked again with. iTunes is the genre of last
+    resort. A score from the second round never exceeds Deezer's own match score."""
     found, errors = {}, []
     for name, fn, args in (
         ("musicbrainz", musicbrainz, (t.artist, t.title, t.mix, t.isrc)),
         ("discogs", discogs, (t.artist, t.title, t.mix)),
         ("lastfm", lastfm, (t.artist, t.title, t.mix)),
     ):
-        try:
-            found[name] = fn(http, *args)
-        except Exception as exc:  # noqa: BLE001 - one source failing must not stop the run
-            errors.append(f"{name}: {type(exc).__name__}: {str(exc)[:150]}")
+        found[name] = _ask(found, errors, name, fn, http, *args)
+    matched = max(map(_score, found.values()), default=0) >= hi
+    if matched and _has_genre(found, lo):
+        return found, errors
+    # Matched but genreless: Deezer/iTunes only for a genre, with the tags as they are.
+    rd = readings(t.artist, t.title, t.mix)[: 1 if matched else None]
+    dz = _ask(found, errors, "deezer", deezer, http, rd)
+    if dz:
+        found["deezer"] = dz
+        if dz["score"] >= lo and not matched:
+            for name, fn, args in (
+                ("musicbrainz", musicbrainz, (dz["artist"], dz["title"], "", dz["isrc"])),
+                ("discogs", discogs, (dz["artist"], dz["title"], "")),
+                ("lastfm", lastfm, (dz["artist"], dz["title"], "")),
+            ):
+                r = _ask(found, errors, name, fn, http, *args)
+                if r:
+                    r["score"] = min(r["score"], dz["score"])
+                    r["found_as"] = dz.get("found_as", "")
+                    if r["score"] > _score(found.get(name)):
+                        found[name] = r
+    if not _has_genre(found, lo):
+        it = _ask(found, errors, "itunes", itunes, http, rd)
+        if it:
+            found["itunes"] = it
+    return found, errors
+    rd = readings(t.artist, t.title, t.mix)
+    dz = _ask(found, errors, "deezer", deezer, http, rd)
+    if dz:
+        found["deezer"] = dz
+        if dz["score"] >= lo:
+            for name, fn, args in (
+                ("musicbrainz", musicbrainz, (dz["artist"], dz["title"], "", dz["isrc"])),
+                ("discogs", discogs, (dz["artist"], dz["title"], "")),
+                ("lastfm", lastfm, (dz["artist"], dz["title"], "")),
+            ):
+                r = _ask(found, errors, name, fn, http, *args)
+                if r:
+                    r["score"] = min(r["score"], dz["score"])
+                    r["found_as"] = dz.get("found_as", "")
+                    if r["score"] > _score(found.get(name)):
+                        found[name] = r
+    sure = [v for v in found.values() if v and v.get("score", 0) >= lo]
+    if not any(v.get("genres") or v.get("styles") or v.get("tags") for v in sure):
+        it = _ask(found, errors, "itunes", itunes, http, rd)
+        if it:
+            found["itunes"] = it
     return found, errors
 
 
@@ -74,8 +138,10 @@ def analyze(t: Track, found: dict, config, buckets: Buckets, errors: list[str] |
         "status": status,
         "confidence": round(confidence, 3),
         "scores": scores,
-        "candidates": {k: {x: (v or {}).get(x) for x in ("artist", "title", "url", "score")}
+        "candidates": {k: {x: (v or {}).get(x) for x in ("artist", "title", "url", "score", "found_as")}
                        for k, v in found.items() if v},
+        "found_as": next((v["found_as"] for v in sorted((v for v in found.values() if v), key=_score, reverse=True)
+                          if v.get("found_as") and v["found_as"] != "as tagged" and v.get("score", 0) >= lo), ""),
         **data,
         "errors": errors or [],
         "time": time.strftime("%Y-%m-%d %H:%M"),
@@ -89,11 +155,12 @@ def analyze(t: Track, found: dict, config, buckets: Buckets, errors: list[str] |
 
 def _evidence(t: Track, sources: dict) -> dict:
     mb, dg = sources.get("musicbrainz") or {}, sources.get("discogs") or {}
-    year = mb.get("year") or dg.get("year") or 0
-    isrc = t.isrc or (mb.get("isrcs")[0] if len(mb.get("isrcs") or []) == 1 else "")
+    dz, it = sources.get("deezer") or {}, sources.get("itunes") or {}
+    year = mb.get("year") or dg.get("year") or dz.get("year") or it.get("year") or 0
+    isrc = t.isrc or (mb.get("isrcs")[0] if len(mb.get("isrcs") or []) == 1 else "") or dz.get("isrc", "")
     return {
         "year": year,
-        "label": (dg.get("labels") or [""])[0],
+        "label": (dg.get("labels") or [""])[0] or dz.get("label", ""),
         "isrc": isrc,
         "genre_inputs": [list(x) for x in collect_tags(sources, t.genre)],
         "bucket_year": year or t.year,
@@ -121,6 +188,8 @@ def process(tracks: list[Track], config, cache: Cache, http, limit: int | None =
     from .progress import progress
 
     buckets = Buckets(config.settings("buckets"))
+    m = config.section("matching")
+    hi, lo = float(m.get("match_threshold", 0.85)), float(m.get("review_threshold", 0.6))
     todo = pending(tracks, cache)
     if limit is not None:
         todo = todo[:limit]
@@ -130,7 +199,7 @@ def process(tracks: list[Track], config, cache: Cache, http, limit: int | None =
     for i, t in enumerate(progress(todo, label="tag"), 1):
         if should_stop and should_stop():
             break
-        found, errors = lookup(t, http)
+        found, errors = lookup(t, http, hi, lo)
         result = analyze(t, found, config, buckets, errors)
         cache.set("tag_state", t.key, {"fp": fingerprint(t), "result": result})
         done[t.key] = result

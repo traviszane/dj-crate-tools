@@ -39,15 +39,18 @@
     --bg: #0f101c; --card: #181927; --card-2: #1f2032; --fg: #eeebe2; --muted: #aeb0be; --line: #31313f;
     --accent: #3bc7ff; --accent-ink: #0f101c; --accent-soft: rgba(59,199,255,.12);
     --ok: #57cb60; --warn: #eba941; --bad: #ff5448; --add: rgba(87,203,96,.14); --del: rgba(255,84,72,.12);
+    --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23aeb0be' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   }
   @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
     --bg: #fafafc; --card: #fff; --card-2: #f3f2f8; --fg: #131019; --muted: #55525c; --line: #dcd6e8;
     --accent: #0085be; --accent-ink: #fff; --accent-soft: rgba(0,133,190,.09);
-    --ok: #008a22; --warn: #a8650a; --bad: #df2321; --add: rgba(0,138,34,.10); --del: rgba(223,35,33,.08); } }
+    --ok: #008a22; --warn: #a8650a; --bad: #df2321; --add: rgba(0,138,34,.10); --del: rgba(223,35,33,.08);
+    --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2355525c' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); } }
   :root[data-theme="light"] {
     --bg: #fafafc; --card: #fff; --card-2: #f3f2f8; --fg: #131019; --muted: #55525c; --line: #dcd6e8;
     --accent: #0085be; --accent-ink: #fff; --accent-soft: rgba(0,133,190,.09);
-    --ok: #008a22; --warn: #a8650a; --bad: #df2321; --add: rgba(0,138,34,.10); --del: rgba(223,35,33,.08); }
+    --ok: #008a22; --warn: #a8650a; --bad: #df2321; --add: rgba(0,138,34,.10); --del: rgba(223,35,33,.08);
+    --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2355525c' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 Inter, -apple-system, system-ui, sans-serif; }
   button, select, input { font: inherit; color: inherit; }
@@ -93,7 +96,10 @@
   .progress .fill { height: 100%; background: var(--accent); width: 0; transition: width .3s; }
   .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; align-items: center; }
   .filters input[type=search] { flex: 1 1 220px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); }
-  select { padding: 7px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); max-width: 200px; }
+  select { -webkit-appearance: none; appearance: none; padding: 7px 32px 7px 10px; border: 1px solid var(--line); border-radius: 7px; max-width: 200px;
+    text-overflow: ellipsis; cursor: pointer;
+    background-color: var(--card);
+    background-image: var(--chev); background-position: right 11px center; background-size: 12px 12px; background-repeat: no-repeat; }
   .toggle { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); font-size: 13px; }
   .tablewrap { border: 1px solid var(--line); border-radius: 10px; overflow: auto; background: var(--card); }
   table { width: 100%; border-collapse: collapse; }
@@ -411,6 +417,8 @@ function openDrawer(key) {
     <table class="diff">${diff}</table>
     ${r.written_at ? `<p class="note">Written ${esc(r.written_at)}.${r.written_pending_reload ? " In Rekordbox, select it and choose Reload Tag." : ""}</p>` : ""}
     ${r.status === "needs_review" ? `<p class="note">Not sure this is the same track. Check the links below. If you accept, it gets ${r.if_accepted_bucket ? `the bin <b>${esc(r.if_accepted_bucket)}</b> plus` : ""} the genres, label, year and origin from these sources.</p>` : ""}
+    ${r.found_as ? (() => { const c = Object.values(r.candidates).filter((c) => c.found_as === r.found_as).sort((x, y) => (y.score || 0) - (x.score || 0))[0] || {};
+      return `<p class="note">This file&rsquo;s Artist/Title tags look mixed up, so OCDJ read them as <b>${esc(r.found_as)}</b> and found <b>${esc(c.artist || "")} &ndash; ${esc(c.title || "")}</b>. You may want to fix the tags in Rekordbox.</p>`; })() : ""}
     <span class="label">Found on</span>
     <div class="cands">${cands || '<span class="muted">No match on MusicBrainz, Discogs or Last.fm.</span>'}</div>
     ${r.status !== "not_looked_up" ? `<div style="margin:12px 0;display:flex;gap:8px;flex-wrap:wrap">

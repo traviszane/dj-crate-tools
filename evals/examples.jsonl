@@ -19,3 +19,4 @@
 {"a": {"artist": "Heatwave", "title": "The Groove Line"}, "b": {"artist": "PAWSA", "title": "The Groovy Cat"}, "expected": "different"}
 {"a": {"artist": "Diplo, TSHA", "title": "Let You Go"}, "b": {"artist": "TSHA", "title": "Let You Go (Extended Mix)"}, "expected": "match"}
 {"a": {"artist": "", "title": "Let You Go"}, "b": {"artist": "Diplo", "title": "Let You Go"}, "expected": "maybe"}
+{"a": {"artist": "Cookie Dave Lee", "title": "Choose Me", "mix": "Joey Negro Club Mix"}, "b": {"artist": "Cookie, Dave Lee", "title": "Choose Me (Joey Negro Club Mix)"}, "expected": "match"}

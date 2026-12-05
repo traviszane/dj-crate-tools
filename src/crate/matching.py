@@ -145,7 +145,15 @@ def artist_similarity(a: Parsed, b: Parsed) -> float:
         else:
             best = max(similarity(x, y) for x in a.artists for y in b.artists)
             whole = max(whole, best * 0.95)
+    # Names run together without separators ("Cookie Dave Lee" vs "Cookie" + "Dave Lee").
+    for x, y in ((a, b), (b, a)):
+        if len(y.artists) > 1 and all(_has_words(x.artist, n) for n in y.artists):
+            whole = max(whole, 0.95)
     return whole
+
+
+def _has_words(text: str, words: str) -> bool:
+    return bool(words) and f" {words} " in f" {text} "
 
 
 def mix_similarity(a: Parsed, b: Parsed) -> float:
@@ -182,6 +190,39 @@ def score(a: Parsed, b: Parsed, review_cap: float = 0.75) -> float:
             # Original vs a remix: at best "maybe", a human decides.
             total = min(total, review_cap)
     return round(total, 3)
+
+
+def readings(artist: str, title: str, mix: str = "") -> list[tuple[str, str, str, str]]:
+    """Other ways to read scrambled tags, as (how, artist, title, mix), most likely first.
+    Downloaders often leave Artist empty and put everything in Title ("Gunk - Overmono",
+    "Hideaway - Deep Dish Radio Edit - DeLacy"), or shift fields (Artist "Choose Me", Title
+    "Joey Negro Club Mix - Cookie Dave Lee"). The tags as they are come first."""
+    artist, title, mix = (artist or "").strip(), (title or "").strip(), (mix or "").strip()
+    out = [("as tagged", artist, title, mix)]
+    parts = [p.strip() for p in title.split(" - ") if p.strip()]
+    mixy = lambda x: bool(_MIX_WORDS.search(x))  # noqa: E731
+    if not artist and len(parts) >= 2:
+        if len(parts) == 2:
+            out += [("title - artist", parts[1], parts[0], mix), ("artist - title", parts[0], parts[1], mix)]
+        else:
+            middle = " - ".join(parts[1:-1])
+            out += [("title - mix - artist", parts[-1], parts[0], " ".join(x for x in (middle, mix) if x)),
+                    ("artist - title - mix", parts[0], parts[1], " - ".join(parts[2:]))]
+    elif artist and len(parts) >= 2 and not mixy(parts[-1]):
+        if mixy(parts[0]) or len(parts) > 2:
+            # Shifted: Artist holds the title, Title holds "mix - artist".
+            out.append(("artist field is the title", parts[-1], artist, " - ".join(parts[:-1])))
+        # Title ends with a repeat of the artist(s): "phases - P-rallel Remix - SOLOMON".
+        out.append(("artist repeated in title", artist, " - ".join(parts[:-1]), mix))
+    elif artist and title and not mixy(title):
+        out.append(("artist and title swapped", title, artist, mix))
+    seen, uniq = set(), []
+    for r in out:
+        k = (fold(r[1]), fold(r[2]), fold(r[3]))
+        if k not in seen and r[2]:
+            seen.add(k)
+            uniq.append(r)
+    return uniq
 
 
 @dataclass

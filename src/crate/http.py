@@ -26,6 +26,8 @@ class Http:
             "musicbrainz.org": float(lk.get("musicbrainz_interval", 1.1)),
             "api.discogs.com": float(lk.get("discogs_interval", 1.1)),
             "ws.audioscrobbler.com": float(lk.get("lastfm_interval", 0.25)),
+            "api.deezer.com": float(lk.get("deezer_interval", 0.15)),
+            "itunes.apple.com": float(lk.get("itunes_interval", 3.1)),
         }
         self.cache = cache
         self._last: dict[str, float] = {}

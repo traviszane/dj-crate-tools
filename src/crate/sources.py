@@ -1,7 +1,9 @@
-"""Free metadata sources: MusicBrainz, Discogs and Last.fm. Each returns a plain dict of what it
+"""Free metadata sources: MusicBrainz, Discogs, Last.fm, plus Deezer and iTunes Search as
+fallbacks for tracks the first three can't find. Each returns a plain dict of what it
 found (or None), with the candidate's own artist/title so the caller can score the match.
 
-Keys come from .env: DISCOGS_TOKEN, LASTFM_API_KEY. A missing key just skips that source."""
+Keys come from .env: DISCOGS_TOKEN, LASTFM_API_KEY. A missing key just skips that source.
+Deezer and iTunes Search are official public APIs that need no key."""
 
 from __future__ import annotations
 
@@ -182,4 +184,100 @@ def lastfm(http, artist: str, title: str, mix: str = "") -> dict | None:
         "tags": tags,
         "album": ((t.get("album") or {}).get("title") or ""),
         "url": t.get("url", ""),
+    }
+
+
+# --- Deezer (official public API, no key) ---------------------------------------------------
+# Deezer's search tolerates messy text, so it resolves scrambled tags into the real
+# artist/title/ISRC; the other sources are then asked again with those. Genres are album-level.
+
+DEEZER = "https://api.deezer.com"
+
+
+def _deezer_query(artist: str, title: str, mix: str) -> list[dict]:
+    core = parse(artist, title, mix)
+    qs = []
+    if artist:
+        qs.append({"q": f'artist:"{primary_artist(artist)}" track:"{_BRACKETS_RE.sub(" ", title).split(" - ")[0].strip()}"'})
+    qs.append({"q": " ".join(x for x in (primary_artist(artist) if artist else "", core.title) if x)})
+    return qs
+
+
+_BRACKETS_RE = re.compile(r"[\(\[][^\)\]]*[\)\]]")
+
+
+def deezer(http, readings: list[tuple[str, str, str, str]]) -> dict | None:
+    """Best Deezer track across the given readings of the tags, with ISRC, album genres,
+    label and year. `found_as` says which reading matched."""
+    best, best_score, best_how, best_want = None, 0.0, "", None
+    for how, artist, title, mix in readings:
+        want = parse(artist, title, mix)
+        for params in _deezer_query(artist, title, mix):
+            data = http.get_json(f"{DEEZER}/search", {**params, "limit": 10}, cache_ns="deezer")
+            for r in data.get("data", []) or []:
+                cand = parse((r.get("artist") or {}).get("name", ""), r.get("title", ""))
+                s = score(want, cand)
+                if s > best_score:
+                    best, best_score, best_how, best_want = r, s, how, (artist, title, mix)
+            if best_score >= 0.95:
+                break
+        if best_score >= 0.95:
+            break
+    if not best:
+        return None
+    tr = http.get_json(f"{DEEZER}/track/{best['id']}", None, cache_ns="deezer")
+    if tr.get("_not_found") or tr.get("error"):
+        tr = best
+    # Score again with every credited artist (the search result lists only the main one).
+    names = ", ".join(c.get("name", "") for c in tr.get("contributors", []) or []) or (best.get("artist") or {}).get("name", "")
+    s = max(best_score, score(parse(*best_want), parse(names, tr.get("title", best.get("title", "")))))
+    album_id = (tr.get("album") or best.get("album") or {}).get("id")
+    album = http.get_json(f"{DEEZER}/album/{album_id}", None, cache_ns="deezer") if album_id else {}
+    genres = [g.get("name", "") for g in ((album.get("genres") or {}).get("data") or []) if g.get("name")]
+    date = tr.get("release_date") or album.get("release_date") or ""
+    return {
+        "source": "deezer",
+        "id": best.get("id"),
+        "artist": names,
+        "title": tr.get("title", best.get("title", "")),
+        "score": round(s, 3),
+        "isrc": (tr.get("isrc") or "").upper(),
+        "genres": genres,
+        "label": album.get("label", "") or "",
+        "year": int(date[:4]) if date[:4].isdigit() else 0,
+        "found_as": best_how,
+        "url": tr.get("link") or best.get("link", ""),
+    }
+
+
+# --- iTunes Search (official, no key) --------------------------------------------------------
+
+ITUNES = "https://itunes.apple.com/search"
+
+
+def itunes(http, readings: list[tuple[str, str, str, str]]) -> dict | None:
+    """A genre of last resort: Apple's primary genre for the best matching song."""
+    best, best_score, best_how = None, 0.0, ""
+    for how, artist, title, mix in readings[:3]:
+        want = parse(artist, title, mix)
+        term = " ".join(x for x in (primary_artist(artist) if artist else "", want.title) if x)
+        data = http.get_json(ITUNES, {"term": term, "entity": "song", "limit": 10, "media": "music"}, cache_ns="itunes")
+        for r in data.get("results", []) or []:
+            s = score(want, parse(r.get("artistName", ""), r.get("trackName", "")))
+            if s > best_score:
+                best, best_score, best_how = r, s, how
+        if best_score >= 0.95:
+            break
+    if not best:
+        return None
+    date = best.get("releaseDate") or ""
+    return {
+        "source": "itunes",
+        "artist": best.get("artistName", ""),
+        "title": best.get("trackName", ""),
+        "score": round(best_score, 3),
+        "genres": [best["primaryGenreName"]] if best.get("primaryGenreName") else [],
+        "year": int(date[:4]) if date[:4].isdigit() else 0,
+        "found_as": best_how,
+        "url": best.get("trackViewUrl", ""),
     }

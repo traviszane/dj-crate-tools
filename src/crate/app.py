@@ -99,6 +99,7 @@ class App:
                         kept={k: list(v) for k, v in plan["kept"].items()},
                         country=o.get("country", ""), language=o.get("language", ""),
                         origin_confidence=o.get("confidence", ""), candidates=r.get("candidates", {}),
+                        found_as=r.get("found_as", ""),
                         skip=bool(plan.get("skipped")), unmapped=r.get("unmapped", []),
                     )
                     if r.get("if_accepted") and r["status"] == "needs_review":
