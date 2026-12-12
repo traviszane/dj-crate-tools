@@ -22,7 +22,13 @@ genres = [
   "hard techno", "peak time techno", "trance", "progressive trance", "hard dance", "eurodance",
   "italo disco", "electronica / house", "piano house", "vocal house", "garage house",
   "french house", "filter house", "lo-fi house", "breaks", "breakbeat", "electro",
-  "hip house", "electroclash", "minimal techno", "electro-disco", "alternative dance", "hard house", "hard trance", "progressive breaks", "ghettotech", "donk", "bleep", "tribal house"
+  "hip house", "electroclash", "minimal techno", "electro-disco", "alternative dance", "hard house", "hard trance", "progressive breaks", "ghettotech", "donk", "bleep", "tribal house",
+  "techno/house",
+  "outsider house",
+  "italo house",
+  "future house",
+  "deep techno",
+  "alt dance",
 ]
 
 [[bucket]]
@@ -32,7 +38,10 @@ genres = [
   "alternative r&b", "neo soul", "neo-soul", "soul", "boom bap", "drill", "uk drill",
   "grime", "gangsta", "conscious", "southern hip hop", "west coast hip hop", "east coast hip hop",
   "jersey club", "baltimore club", "phonk", "cloud rap", "pop rap", "funk / soul",
-  "japanese hip hop", "electro hop"
+  "japanese hip hop", "electro hop",
+  "rap/hip hop",
+  "jersey club rap",
+  "jazzy hip-hop",
 ]
 
 [[bucket]]
@@ -41,7 +50,11 @@ genres = [
   "pop", "synth-pop", "synthpop", "electropop", "indie pop", "k-pop", "j-pop", "c-pop",
   "mandopop", "cantopop", "city pop", "europop", "teen pop", "art pop", "dream pop",
   "pop rock", "mashup", "open format", "top 40", "party", "anime",
-  "anison", "hi-nrg"
+  "anison", "hi-nrg",
+  "hyperpop",
+  "alt-pop",
+  "alternative pop",
+  "bedroom pop",
 ]
 
 [[bucket]]
@@ -52,6 +65,11 @@ genres = [
   "afro tech", "amapiano", "gqom", "kuduro", "baile funk", "funk carioca", "brazilian funk",
   "bossa nova", "mpb", "samba", "regional mexicano", "corridos", "latin trap", "tropical",
   "afro-cuban", "soca", "zouk", "kizomba",
+  "neoperreo",
+  "latino",
+  "trap latino",
+  "afro",
+  "bossanova",
 ]
 
 [[bucket]]
@@ -60,7 +78,8 @@ genres = [
   "rock", "indie", "indie rock", "alternative", "alternative rock", "post-punk", "new wave",
   "punk", "garage rock", "britpop", "shoegaze", "psychedelic rock", "classic rock", "hard rock",
   "metal", "grunge", "emo", "pop punk",
-  "soft rock"
+  "soft rock",
+  "alternativo",
 ]
 
 [[bucket]]
@@ -70,7 +89,9 @@ genres = [
   "bass house", "uk bass", "future bass", "trap (edm)", "riddim", "breakcore", "footwork",
   "juke", "idm", "experimental", "glitch", "electronica", "leftfield", "halftime",
   "hardstyle", "hardcore", "gabber", "jersey club (edm)", "wave", "electro (bass)",
-  "future garage", "synthwave", "ambient techno"
+  "future garage", "synthwave", "ambient techno",
+  "happy hardcore",
+  "indietronica",
 ]
 
 [[bucket]]
@@ -79,6 +100,11 @@ genres = [
   "downtempo", "chillout", "chill", "ambient", "lo-fi", "lofi", "lo-fi hip hop", "trip hop",
   "trip-hop", "chillwave", "balearic", "jazz", "acid jazz", "nu jazz", "lounge", "easy listening",
   "organic downtempo", "new age", "soundtrack", "folk", "singer-songwriter", "acoustic",
+  "future jazz",
+  "jazzdance",
+  "broken beat",
+  "dark ambient",
+  "folktronica",
 ]
 
 [[bucket]]

@@ -81,7 +81,7 @@ def rekordbox_xml(path: Path, tracks: list[dict], playlists: dict[str, list[int]
     plus optional 'cues': [(num, start, end_or_None)]."""
     from xml.sax.saxutils import quoteattr
 
-    from pyrekordbox.rbxml import encode_path
+    from urllib.parse import quote
 
     lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<DJ_PLAYLISTS Version="1.0.0">',
              '<PRODUCT Name="rekordbox" Version="7.1.0" Company="AlphaTheta"/>',
@@ -89,7 +89,8 @@ def rekordbox_xml(path: Path, tracks: list[dict], playlists: dict[str, list[int]
     for t in tracks:
         t = dict(t)
         cues = t.pop("cues", [])
-        t["Location"] = encode_path(t["Location"])
+        # Exactly as Rekordbox writes it: file://localhost/Users/... (one slash).
+        t["Location"] = "file://localhost" + quote(str(t["Location"]))
         attrs = " ".join(f"{k}={quoteattr(str(v))}" for k, v in t.items())
         lines.append(f"<TRACK {attrs}>")
         for num, start, end in cues:

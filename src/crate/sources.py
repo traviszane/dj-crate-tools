@@ -156,16 +156,29 @@ def discogs(http, artist: str, title: str, mix: str = "") -> dict | None:
 
 # --- Last.fm ------------------------------------------------------------------------------
 
+_LASTFM_OFF = {"why": ""}  # set when Last.fm refuses the key for the rest of this run
+
+
 def lastfm(http, artist: str, title: str, mix: str = "") -> dict | None:
     key = os.environ.get("LASTFM_API_KEY")
-    if not key or not artist:
+    if not key or not artist or _LASTFM_OFF["why"]:
         return None
-    data = http.get_json(
-        LASTFM,
-        {"method": "track.getInfo", "artist": primary_artist(artist), "track": title, "autocorrect": 1,
-         "api_key": key, "format": "json"},
-        cache_ns="lastfm",
-    )
+    try:
+        data = http.get_json(
+            LASTFM,
+            {"method": "track.getInfo", "artist": primary_artist(artist), "track": title, "autocorrect": 1,
+             "api_key": key, "format": "json"},
+            cache_ns="lastfm",
+        )
+    except Exception as exc:  # noqa: BLE001
+        # Since late 2026 Last.fm's API needs a paid Pro subscription (error 33): treat it like a
+        # missing key, not a lookup error, so tracks aren't retried on every run.
+        body = getattr(exc, "body", "") or ""
+        if getattr(exc, "status", 0) in (401, 403) and ('"error":33' in body or "Pro Required" in body
+                                                       or '"error":10' in body or '"error":26' in body):
+            _LASTFM_OFF["why"] = body[:200]
+            return None
+        raise
     t = data.get("track")
     if not t:
         return None

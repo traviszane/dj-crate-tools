@@ -100,7 +100,7 @@ def read_rekordbox_xml(path: Path) -> list[Track]:
     playlists = _playlist_map(xml.root_playlist_folder)
     tracks = []
     for t in xml.get_tracks():
-        location = t.get("Location") or ""
+        location = _abs_location(t.get("Location") or "")
         tid = str(t.get("TrackID"))
         hot = mem = loops = 0
         for mark in t.marks:
@@ -347,6 +347,14 @@ def load_library(config: Config, cache=None, source: str | None = None, rekordbo
         out.append(t)
     out.extend(files.values())
     return out
+
+
+def _abs_location(location: str) -> str:
+    """pyrekordbox strips "file://localhost/" from Location, leaving "Users/you/Music/..." on a
+    Mac: put the leading "/" back. Windows paths ("C:/...") are left as they are."""
+    if location and not location.startswith("/") and not re.match(r"^[A-Za-z]:[\\/]", location):
+        return "/" + location
+    return location
 
 
 def is_rekordbox_sample(t: Track) -> bool:

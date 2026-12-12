@@ -126,3 +126,30 @@ def test_fixed_title_has_only_the_version_the_file_names():
     assert fixed_tags("Kerri Chandler", "Bar A Thym (Extended Mix)", "") == ("Kerri Chandler", "Bar A Thym")
     assert fixed_tags("X", "Song (Original Mix)", "Extended Mix") == ("X", "Song (Extended Mix)")
     assert fixed_tags("X", "Song (feat. Y)", "") == ("X", "Song (feat. Y)")
+
+
+def test_lastfm_pro_paywall_is_not_an_error(config, monkeypatch):
+    from crate import sources
+    from crate.http import HttpError
+
+    monkeypatch.setenv("LASTFM_API_KEY", "k")
+    monkeypatch.setitem(sources._LASTFM_OFF, "why", "")
+    calls = []
+
+    class Paywalled:
+        def get_json(self, url, params=None, **kw):
+            calls.append(url)
+            raise HttpError(403, url, '{"message":"Pro Required","error":33}')
+
+    assert sources.lastfm(Paywalled(), "Overmono", "Gunk") is None
+    assert sources.lastfm(Paywalled(), "Overmono", "Gunk") is None
+    assert len(calls) == 1  # not asked again this run
+    monkeypatch.setitem(sources._LASTFM_OFF, "why", "")
+
+
+def test_rekordbox_locations_get_their_leading_slash_back():
+    from crate.library import _abs_location
+
+    assert _abs_location("Users/me/Music/DJ Library/a.mp3") == "/Users/me/Music/DJ Library/a.mp3"
+    assert _abs_location("/Users/me/a.mp3") == "/Users/me/a.mp3"
+    assert _abs_location("C:/Music/a.mp3") == "C:/Music/a.mp3"
