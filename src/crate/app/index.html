@@ -270,6 +270,8 @@ const TOKEN = "__OCDJ_TOKEN__";
 const PAGE = 100;
 let DATA = null, VIEW = [], page = 0, sort = { key: "status", dir: 1 }, selected = new Set(), chip = "", openKey = null;
 const $ = (id) => document.getElementById(id);
+// Links come from outside sites' data: only plain web links are ever made clickable.
+const safeUrl = (u) => /^https?:\/\//i.test(String(u || "")) ? String(u) : "";
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const STATUS_LABEL = { matched: "Matched", needs_review: "Needs review", not_found: "Not found", rejected: "Rejected", not_looked_up: "Not looked up" };
 const STATUS_RANK = { needs_review: 0, not_found: 1, rejected: 2, not_looked_up: 3, matched: 4 };
@@ -383,7 +385,7 @@ function rowHtml(r) {
   const origin = [r.country, r.language].filter(Boolean).join(" · ") + (r.origin_confidence && (r.country || r.language) ? ` <span class="muted">(${r.origin_confidence})</span>` : "");
   const grade = r.grade ? `<span class="${GRADE_CLASS[r.grade] || ""}">${esc(GRADE_SHORT[r.grade] || r.grade)}</span>` : `<span class="muted">—</span>`;
   return `<tr data-key="${esc(r.key)}" class="${selected.has(r.key) ? "sel" : ""}">
-    <td onclick="event.stopPropagation()"><input type="checkbox" data-sel="${esc(r.key)}" ${selected.has(r.key) ? "checked" : ""} aria-label="Select"></td>
+    <td class="selcell"><input type="checkbox" data-sel="${esc(r.key)}" ${selected.has(r.key) ? "checked" : ""} aria-label="Select"></td>
     <td class="t"><div>${esc(r.title)}${r.mix ? ` <span class="muted">(${esc(r.mix)})</span>` : ""}</div><div class="a">${esc(r.artist)}</div></td>
     <td>${st}${dec}${written}</td>
     <td>${genre}${kept}</td>
@@ -408,7 +410,7 @@ function openDrawer(key) {
     if (next === undefined) return `<tr><td class="k">${name}</td><td class="same" colspan="2">${esc(now || "—")}${r.kept[f] ? ` <span class="muted">(kept yours; suggestion: ${esc(r.kept[f][1])})</span>` : ""}</td></tr>`;
     return `<tr><td class="k">${name}</td><td class="was">${esc(now || "—")}</td><td class="will">${esc(next)}</td></tr>`;
   }).join("");
-  const cands = Object.entries(r.candidates).map(([src, c]) => `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(src)}: ${esc(c.artist || "")} – ${esc(c.title || "")} <span class="muted">(${Math.round((c.score || 0) * 100)}%)</span></a>`).join("");
+  const cands = Object.entries(r.candidates).map(([src, c]) => (safeUrl(c.url) ? `<a href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener noreferrer">` : "<span>") + `${esc(src)}: ${esc(c.artist || "")} – ${esc(c.title || "")} <span class="muted">(${Math.round((c.score || 0) * 100)}%)</span>` + (safeUrl(c.url) ? "</a>" : "</span>")).join("");
   const binOpts = [["", "— automatic —"], ...DATA.buckets.map((b) => [b, b])].map(([v, t]) => `<option value="${esc(v)}" ${r.decision.bucket === v || (!r.decision.bucket && !v) ? "selected" : ""}>${esc(t)}</option>`).join("");
   const opt = (list, cur) => [["__auto", "— automatic —"], ["", "Unknown / none"], ...list].map(([v, t]) => `<option value="${esc(v)}" ${cur === v ? "selected" : ""}>${esc(t)}</option>`).join("");
   const dCountry = r.decision.country === undefined ? "__auto" : r.decision.country, dLang = r.decision.language === undefined ? "__auto" : r.decision.language;
@@ -556,6 +558,7 @@ document.addEventListener("click", (e) => {
     const patch = { accept: { match: "accept" }, reject: { match: "reject" }, skip: { skip: true }, unskip: { skip: false }, clear: { clear: true } }[a];
     decide(keys, patch); return;
   }
+  if (e.target.closest(".selcell")) return;  // ticking the box doesn't open the track
   const tr = e.target.closest("tbody#rows tr[data-key]");
   if (tr) openDrawer(tr.dataset.key);
 });

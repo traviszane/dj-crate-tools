@@ -1,4 +1,5 @@
 import json
+import re
 import shutil
 import threading
 import time
@@ -169,3 +170,55 @@ def test_installable_as_a_dock_app(server):
     from crate.service import is_up
 
     assert is_up(port)
+
+
+def _status(base, path, method="GET", headers=None, data=None):
+    req = urllib.request.Request(base + path, data=data, headers=headers or {}, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return r.status, r.headers
+    except urllib.error.HTTPError as e:
+        return e.code, e.headers
+
+
+def test_browser_protections_on_every_response(server):
+    base, app, p = server
+    code, h = _status(base, "/")
+    assert code == 200 and h["X-Frame-Options"] == "DENY" and h["Referrer-Policy"] == "no-referrer"
+    csp = h["Content-Security-Policy"]
+    assert "frame-ancestors 'none'" in csp and "default-src 'none'" in csp and "unsafe-inline" not in csp.split("style-src")[0]
+    nonce = csp.split("'nonce-")[1].split("'")[0]
+    html = urllib.request.urlopen(base + "/").read().decode()
+    # Every script carries the nonce, and no inline event handlers (CSP would block them anyway).
+    assert html.count("<script>") == 0 and "<script nonce=" in html
+    assert not re.search(r"\son[a-z]+=\"", html)
+    assert nonce  # a fresh nonce per response
+    assert _status(base, "/api/job")[1]["X-Frame-Options"] == "DENY"
+
+
+def test_other_sites_cannot_read_or_change_anything(server):
+    base, app, p = server
+    tok = {"X-OCDJ-Token": app.token, "Content-Type": "application/json"}
+    body = json.dumps({"keys": ["x"], "patch": {"skip": True}}).encode()
+    # A page on another site, or on another localhost port, is refused even with the token.
+    assert _status(base, "/api/decide", "POST", {**tok, "Origin": "https://evil.example"}, body)[0] == 403
+    assert _status(base, "/api/decide", "POST", {**tok, "Origin": "http://127.0.0.1:1"}, body)[0] == 403
+    assert _status(base, "/api/decide", "POST", {**tok, "Origin": "null"}, body)[0] == 403
+    assert _status(base, "/api/library", headers={"Sec-Fetch-Site": "cross-site"})[0] == 403
+    assert _status(base, "/api/library", headers={"Sec-Fetch-Site": "same-site"})[0] == 403
+    assert _status(base, "/api/decide", "OPTIONS", {"Origin": "https://evil.example"})[0] == 403
+    # Only JSON, only sane shapes, nothing huge; wrong tokens fail.
+    assert _status(base, "/api/decide", "POST", {**tok, "Content-Type": "text/plain"}, body)[0] == 415
+    assert _status(base, "/api/decide", "POST", {**tok, "X-OCDJ-Token": app.token[:-1] + "x"}, body)[0] == 403
+    bad = json.dumps({"keys": "x"}).encode()
+    assert _status(base, "/api/decide", "POST", tok, bad)[0] == 400
+    assert _status(base, "/api/run", "POST", tok, json.dumps({"job": "rescan", "limit": "9; rm"}).encode())[0] == 400
+    assert _status(base, "/api/decide", "POST", {**tok, "Content-Length": str(10**9)}, b"{}")[0] in (400, 413)
+    # The app's own page (same origin) still works.
+    origin = base
+    assert _status(base, "/api/decide", "POST", {**tok, "Origin": origin, "Sec-Fetch-Site": "same-origin"}, body)[0] == 200
+
+
+def test_only_web_links_are_clickable():
+    html = (REPO / "src" / "crate" / "app" / "index.html").read_text()
+    assert "safeUrl(c.url)" in html and 'href="${esc(c.url)}"' not in html

@@ -24,7 +24,7 @@ server. Open source for other DJs; $0 to run. See README.md for usage.
 - Matching lives only in `src/crate/matching.py`; add misses to `evals/examples.jsonl` first.
 - Lookup order: MusicBrainz, Discogs, Last.fm with the tags as they are; if unsure, `matching.readings()` + Deezer resolve scrambled tags and the three are asked again (scores capped at Deezer's); iTunes Search only when no genre was found. Rekordbox sampler loops are left out of the library.
 - Review decisions (`decisions` in the cache) always win over lookups; `results_for(..., config)` applies them, so every command honors them.
-- `crate app` listens on 127.0.0.1 only, checks the Host header and requires its per-session token on every POST. Writes happen only from its confirm dialog. Never render track data inside inline event handlers. `crate service install` writes only `~/Library/LaunchAgents/com.ocdj.crate.plist`; the app never accepts cross-origin calls from the website.
+- `crate app` listens on 127.0.0.1 only, checks the Host header and requires its per-session token on every POST. Writes happen only from its confirm dialog. Never render track data inside inline event handlers. `crate service install` writes only `~/Library/LaunchAgents/com.ocdj.crate.plist`; the app never accepts cross-origin calls from the website. Every app response carries a strict CSP (scripts only with the per-response nonce), `X-Frame-Options: DENY` and `no-referrer`; POSTs must be same-origin JSON; links from lookup data are shown only if they are http(s). The site (`docs/`) has a CSP meta with script hashes: after editing an inline script, update its hash (`tests/test_site.py` checks).
 
 ## How to run
 

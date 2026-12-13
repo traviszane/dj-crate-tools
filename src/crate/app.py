@@ -26,6 +26,20 @@ from .config import load_config
 from .origin import COUNTRY_NAMES, LANGUAGE_NAMES
 
 APP_HTML = Path(__file__).parent / "app" / "index.html"
+MAX_BODY = 5_000_000  # bytes; the biggest real request (a few thousand track keys) is far smaller
+# Browsers enforce these on every response: no framing by other sites (clickjacking), scripts only
+# from this page (with the per-response nonce), no requests to other hosts, nothing leaks via Referer.
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Resource-Policy": "same-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+}
+CSP = ("default-src 'none'; script-src 'nonce-{nonce}'; style-src 'self' 'unsafe-inline'; "
+       "img-src 'self' data:; connect-src 'self'; manifest-src 'self'; font-src 'self'; "
+       "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 STATUS_ORDER = ["needs_review", "not_found", "rejected", "matched", "not_looked_up"]
 
 
@@ -328,15 +342,19 @@ def add_to_buckets(path: Path, genre: str, bucket: str | None, ignore: bool = Fa
 
 class Handler(BaseHTTPRequestHandler):
     app: App = None  # set by serve()
+    server_version = "OCDJ"  # don't advertise the Python version
+    sys_version = ""
 
     def log_message(self, *args):
         pass
 
-    def _send(self, code: int, body: bytes, ctype: str) -> None:
+    def _send(self, code: int, body: bytes, ctype: str, nonce: str = "") -> None:
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Content-Type-Options", "nosniff")
+        for k, v in SECURITY_HEADERS.items():
+            self.send_header(k, v)
+        self.send_header("Content-Security-Policy", CSP.format(nonce=nonce or secrets.token_urlsafe(8)))
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -345,16 +363,34 @@ class Handler(BaseHTTPRequestHandler):
         self._send(code, json.dumps(data, ensure_ascii=False, default=str).encode(), "application/json; charset=utf-8")
 
     def _host_ok(self) -> bool:
+        # Blocks DNS-rebinding: a website that points its own name at 127.0.0.1 still sends its name.
         host = (self.headers.get("Host") or "").split(":")[0]
         return host in ("127.0.0.1", "localhost")
 
+    def _same_origin(self) -> bool:
+        """Refuse requests a browser marks as coming from another site (another tab, another
+        localhost port). Requests without these headers (curl, tests) still need the Host check
+        and, for changes, the token."""
+        if self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
+            return False
+        origin = self.headers.get("Origin")
+        if origin and origin != "null":
+            u = urlparse(origin)
+            return u.scheme == "http" and u.hostname in ("127.0.0.1", "localhost") and \
+                u.port == self.server.server_address[1]
+        return origin != "null"
+
+    def _token_ok(self) -> bool:
+        return secrets.compare_digest(self.headers.get("X-OCDJ-Token") or "", self.app.token)
+
     def do_GET(self):  # noqa: N802
-        if not self._host_ok():
-            return self._send(403, b"Forbidden", "text/plain")
         path = urlparse(self.path).path
+        if not self._host_ok() or path.startswith("/api/") and not self._same_origin():
+            return self._send(403, b"Forbidden", "text/plain")
         if path in ("/", "/index.html"):
-            html = APP_HTML.read_text().replace("__OCDJ_TOKEN__", self.app.token)
-            return self._send(200, html.encode(), "text/html; charset=utf-8")
+            nonce = secrets.token_urlsafe(16)
+            html = APP_HTML.read_text().replace("__OCDJ_TOKEN__", self.app.token).replace("<script>", f'<script nonce="{nonce}">')
+            return self._send(200, html.encode(), "text/html; charset=utf-8", nonce)
         if path == "/favicon.ico":
             ico = Path(__file__).resolve().parents[2] / "docs" / "favicon.ico"
             return self._send(200, ico.read_bytes(), "image/x-icon") if ico.is_file() else self._send(404, b"", "text/plain")
@@ -368,12 +404,28 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(self.app.job)
         return self._send(404, b"Not found", "text/plain")
 
+    def do_OPTIONS(self):  # noqa: N802 - no CORS: other origins never get a go-ahead
+        return self._send(403, b"Forbidden", "text/plain")
+
     def do_POST(self):  # noqa: N802
-        if not self._host_ok() or self.headers.get("X-OCDJ-Token") != self.app.token:
+        if not self._host_ok() or not self._same_origin() or not self._token_ok():
             return self._send(403, b"Forbidden", "text/plain")
+        if (self.headers.get("Content-Type") or "").split(";")[0].strip() != "application/json":
+            return self._send(415, b"JSON only", "text/plain")
         try:
             length = int(self.headers.get("Content-Length") or 0)
+            if not 0 <= length <= MAX_BODY:
+                return self._send(413, b"Too large", "text/plain")
             body = json.loads(self.rfile.read(length) or b"{}")
+            if not isinstance(body, dict):
+                raise ValueError("Expected a JSON object")
+            keys = body.get("keys")
+            if keys is not None and not (isinstance(keys, list) and all(isinstance(k, str) for k in keys)):
+                raise ValueError("keys must be a list of strings")
+            if body.get("limit") is not None and not (isinstance(body["limit"], int) and body["limit"] > 0):
+                raise ValueError("limit must be a positive whole number")
+            if not isinstance(body.get("patch", {}), dict):
+                raise ValueError("patch must be an object")
             path = urlparse(self.path).path
             if path == "/api/decide":
                 return self._json({"updated": self.app.decide(body["keys"], body.get("patch", {}))})

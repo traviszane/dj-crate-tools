@@ -415,7 +415,8 @@ def write_review(tracks: list[Track], results: dict, plans: dict, config, stamp:
             p = plans.get(t.key, {})
             o = p.get("origin") or r.get("origin", {})
             links = " ".join(f'<a href="{esc(c["url"])}">{esc(k)} {c.get("score", 0):.2f}</a>'
-                             for k, c in r.get("candidates", {}).items() if c.get("url"))
+                             for k, c in r.get("candidates", {}).items()
+                             if str(c.get("url") or "").startswith(("https://", "http://")))
             out_rows.append([esc(t.artist), esc(t.title), esc(t.mix), f"{r['confidence']:.2f}", esc(r.get("bucket", "")),
                              esc(" ".join(p.get("tags", r.get("genre_tags", [])))),
                              esc(f"{o.get('country', '')} {o.get('language', '')} ({o.get('confidence', '')})"),
