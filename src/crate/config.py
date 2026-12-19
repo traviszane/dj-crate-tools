@@ -52,6 +52,10 @@ class Config:
     def model(self) -> str:
         return self.ai["model"]
 
+    def model_for(self, prompt_name: str) -> str:
+        """The model for one prompt: APP_MODEL, else [ai.models] <prompt>, else the default."""
+        return os.environ.get("APP_MODEL") or self.ai.get("models", {}).get(prompt_name) or self.model
+
     @property
     def temperature(self) -> float:
         return float(self.ai.get("temperature", 0.2))
@@ -80,7 +84,11 @@ class Config:
         """Load one of the editable settings files named in [paths] (buckets, energy, ...)."""
         if name not in self._settings:
             file = self.path(name)
-            self._settings[name] = tomllib.loads(file.read_text()) if file.is_file() else {}
+            data = tomllib.loads(file.read_text()) if file.is_file() else {}
+            if name == "buckets" and "holiday" in data:  # the owner's own songs stay out of the repo
+                for key in ("words", "except", "songs"):
+                    data["holiday"][key] = data["holiday"].get(key, []) + self.section("holiday").get(key, [])
+            self._settings[name] = data
         return self._settings[name]
 
     def folders(self) -> dict[str, Path]:

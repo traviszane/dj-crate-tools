@@ -61,3 +61,17 @@ def test_xml_is_playlists_only_and_readable(project, config, cache):
     assert len(xml.get_playlist("crate", "Genres", "House / Dance").get_tracks()) == len(lib)
     other = xml.get_playlist("crate", "By Country", "Other Countries")
     assert len(other.get_tracks()) == len(lib)  # 7 tracks < 8, so grouped as other
+
+
+def test_playlists_by_import_date(project, config):
+    root = config.folders()["main"]
+    tracks = [Track(key="a", path=f"{root}/Import 4_21_26/a.mp3"), Track(key="b", path=f"{root}/Import 11_28_26/x/b.mp3")]
+    assert build_groups(tracks, {}, config, set())["By Import Date"] == {"2026-11-28": ["b"], "2026-04-21": ["a"]}
+
+
+def test_playlists_by_style_and_decade(config):
+    tracks = [Track(key="a", path="/m/a.mp3"), Track(key="b", path="/m/b.mp3", year=1965)]
+    info = {"a": info_for() | {"styles": ["#nu-disco", "#contemporary-r-and-b"], "year": 2024}}
+    g = build_groups(tracks, info, config, set())
+    assert g["By Style"] == {"Disco": ["a"], "R&B": ["a"]}
+    assert list(g["By Decade"].items()) == [("2020s", ["a"]), ("Before 1970", ["b"])]

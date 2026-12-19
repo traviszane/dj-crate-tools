@@ -77,6 +77,7 @@ def cmd_tag(args, config, cache) -> int:
     if not tracks:
         _say("No tracks found. Put your export at private/rekordbox.xml and/or set your folders in private/local.toml.")
         return 2
+    from .roles import role_list, role_of
     from .vibes import queue_order
 
     ordered = queue_order(tracks)
@@ -90,11 +91,13 @@ def cmd_tag(args, config, cache) -> int:
         run_vibes(sample or tracks, results, config, cache, limit=args.vibes_limit, log=_say)
     view = sample or tracks
     buckets = Buckets(config.settings("buckets"))
+    role_ids = {r["id"] for r in role_list(config)}
     plans = {}
     for t in view:
         if t.key in results:
             state = cache.get("write_state", t.key, {"written": {}})
-            plans[t.key] = plan_track(t, results[t.key], cache.get("vibes", t.key), state, buckets, overwrite)
+            plans[t.key] = plan_track(t, results[t.key], cache.get("vibes", t.key), state, buckets, overwrite,
+                                       role_of(cache, t.key, results[t.key].get("decision"), role_ids))
     html, csv_path = write_review(view, results, plans, config, _stamp())
     s = summarize(view, results, plans)
     _say(json.dumps(s, indent=2, ensure_ascii=False))
@@ -129,22 +132,30 @@ def cmd_restore(args, config, cache) -> int:
 
 def make_playlists(config, cache, source=None, tracks=None):
     """Build the playlists-only Rekordbox XML. Returns (path, counts)."""
+    from .buckets import Buckets
     from .buylist import rules_from
     from .library import load_library
     from .playlists import build_groups, write_playlists_xml
     from .quality import cached_result
+    from .roles import role_list, role_of
     from .tagger import final_origin, results_for
 
     tracks = tracks if tracks is not None else load_library(config, cache, source=source)
     results = results_for(tracks, cache, config)
     rules = rules_from(config)
+    buckets = Buckets(config.settings("buckets"))
+    role_ids = {r["id"] for r in role_list(config)}
     info, upgrade_keys = {}, set()
     for t in tracks:
         r = results.get(t.key)
         vibe = cache.get("vibes", t.key)
         if r:
             info[t.key] = {"bucket": r.get("bucket"), "status": r["status"], "unmapped": r.get("unmapped", []),
+                           "styles": r.get("genre_tags", []), "year": r.get("bucket_year") or 0,
+                           "role": role_of(cache, t.key, r.get("decision"), role_ids),
                            "origin": final_origin(r, vibe).to_dict(), "energy": (vibe or {}).get("energy")}
+        elif buckets.is_holiday(t.artist, t.title, t.album):
+            info[t.key] = {"bucket": buckets.holiday_bucket, "status": "not_looked_up"}
         a = cached_result(cache, t.path, config.settings("quality")) if t.path else None
         if a and a["grade"] in rules.grades and rules.wants(t) and t.in_rekordbox:
             upgrade_keys.add(t.key)

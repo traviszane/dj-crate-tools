@@ -12,23 +12,37 @@
 
 [[bucket]]
 name = "House / Dance"
+about = "Melodic, groovy dance music: house, disco, garage, EDM"
 genres = [
   "house", "deep house", "tech house", "progressive house", "melodic house & techno",
-  "melodic house and techno", "melodic house", "melodic techno", "techno", "minimal",
+  "melodic house and techno", "melodic house", "melodic techno",
   "minimal / deep tech", "uk garage", "garage", "speed garage", "2-step", "2 step", "bassline",
   "jackin house", "chicago house", "acid house", "soulful house", "funky house", "disco house",
   "nu disco", "nu-disco", "disco", "indie dance", "electro house", "big room", "dance",
   "dance-pop", "edm", "euro house", "afro / tech house", "organic house", "organic house / downtempo",
-  "hard techno", "peak time techno", "trance", "progressive trance", "hard dance", "eurodance",
+  "eurodance",
   "italo disco", "electronica / house", "piano house", "vocal house", "garage house",
   "french house", "filter house", "lo-fi house", "breaks", "breakbeat", "electro",
-  "hip house", "electroclash", "minimal techno", "electro-disco", "alternative dance", "hard house", "hard trance", "progressive breaks", "ghettotech", "donk", "bleep", "tribal house",
+  "hip house", "electroclash", "electro-disco", "alternative dance", "progressive breaks", "tribal house",
   "techno/house",
   "outsider house",
   "italo house",
   "future house",
-  "deep techno",
   "alt dance",
+]
+
+# Driving, repetitive club music, kept out of House / Dance so that bin stays melodic.
+# Melodic techno, progressive house and "melodic house & techno" stay in House / Dance.
+# `family`: House and Techno count together against the other bins, then the heavier one wins.
+[[bucket]]
+name = "Techno / Trance"
+family = "House / Dance"
+about = "Driving, repetitive or hard club music"
+genres = [
+  "techno", "hard techno", "peak time techno", "minimal", "minimal techno", "deep techno",
+  "trance", "progressive trance", "psytrance", "psy-trance", "goa trance", "uplifting trance",
+  "tech trance", "hard trance", "hard dance", "hard house", "acid techno", "industrial techno",
+  "dub techno", "detroit techno", "schranz", "ghettotech", "donk", "bleep",
 ]
 
 [[bucket]]
@@ -114,6 +128,35 @@ genres = [
   "funk", "boogie", "freestyle", "new jack swing", "golden age hip hop", "classic house",
   "old school", "old school hip hop", "rock & roll", "rock and roll", "doo wop",
 ]
+
+[[bucket]]
+name = "Holiday"
+about = "Christmas and holiday songs in any language"
+genres = ["holiday", "christmas", "christmas music", "christmas songs", "xmas"]
+
+# A holiday song goes to this bin whatever its genre or year: when a lookup tags it with one of
+# the genres above, or when its title or album contains one of these words (whole words; accents,
+# capitals and punctuation don't matter). `except` wins over `words`. `songs` lists holiday songs
+# whose names don't give it away.
+[holiday]
+enabled = true
+bucket = "Holiday"
+words = [
+  "christmas", "xmas", "x mas", "christmastime", "santa claus", "santa baby", "santa tell me", "oh santa",
+  "kissing santa", "jingle bell",
+  "jingle bells", "sleigh ride", "silent night", "o holy night", "winter wonderland", "let it snow",
+  "little drummer boy", "little drummer girl", "mistletoe", "snowman", "rudolph", "reindeer", "grinch",
+  "marshmallow world", "baby its cold outside", "most wonderful time of the year", "silver bells",
+  "deck the hall", "deck the halls", "underneath the tree", "cool yule", "nutcracker", "december 25th",
+  "home for the holidays", "happy holiday", "happy holidays", "holiday season",
+  "holiday album", "love to keep me warm",
+  "new years eve", "noel", "navidad", "feliz navidad", "weihnachten", "natale",
+  "kurisumasu", "クリスマス", "サンタクロース", "サンタが", "ジングルベル", "聖夜", "きよしこの夜", "赤鼻のトナカイ",
+  "크리스마스", "圣诞", "聖誕",
+]
+except = ["christmas advert", "christmas ad"]
+# Your own extra songs ("Artist - Title") and words go in private/local.toml under [holiday].
+songs = []
 
 # Tracks in these buckets that were released before `year_before` go to Throwbacks / Classics
 # instead. Set enabled = false to turn this off.

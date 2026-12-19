@@ -24,6 +24,10 @@ server. Open source for other DJs; $0 to run. See README.md for usage.
 - Matching lives only in `src/crate/matching.py`; add misses to `evals/examples.jsonl` first.
 - Lookup order: MusicBrainz, Discogs, Last.fm with the tags as they are; if unsure, `matching.readings()` + Deezer resolve scrambled tags and the three are asked again (scores capped at Deezer's); iTunes Search only when no genre was found. Rekordbox sampler loops are left out of the library.
 - Review decisions (`decisions` in the cache) always win over lookups; `results_for(..., config)` applies them, so every command honors them.
+- Import batches come only from the folder directly inside a library folder (`library.import_batch`), never from deeper ones.
+- In the app everything is found by clicking filters (import date, bin, style, decade); search is only for a song, artist or album. New groupings get a filter there and a playlist group in `playlists.py`.
+- Bins: `family` in `buckets.toml` makes two bins compete as one; `[holiday]` overrides genre and year. Bin suggestions (`suggest.py`) send Gemini text and local sound measurements, never audio, and are applied only when the owner clicks.
+- Set roles (`roles.py`, `roles.toml`): role = best average of two AI passes; confidence comes from the margin and agreement. "low" is shown but never written or put in a role playlist. After changing the prompt or model run `evals/run_roles_eval.py` (uses real requests); its song lists are in `private/evals/`; never tune on `roles_holdout.jsonl`. The owner's `role` decision always wins and is sent as an example.
 - `crate app` listens on 127.0.0.1 only, checks the Host header and requires its per-session token on every POST. Writes happen only from its confirm dialog. Never render track data inside inline event handlers. `crate service install` writes only `~/Library/LaunchAgents/com.ocdj.crate.plist`; the app never accepts cross-origin calls from the website. Every app response carries a strict CSP (scripts only with the per-response nonce), `X-Frame-Options: DENY` and `no-referrer`; POSTs must be same-origin JSON; links from lookup data are shown only if they are http(s). The site (`docs/`) has a CSP meta with script hashes: after editing an inline script, update its hash (`tests/test_site.py` checks).
 
 ## How to run
@@ -52,8 +56,8 @@ APP_PROVIDER=gemini .venv/bin/python -m crate.ai hello '{"name": "world"}'
 | `src/crate/ai.py` | `ask()`: the only way to call an AI model |
 | `src/crate/providers/` | One small adapter per provider (`fake.py`, `gemini.py`) plus the registry |
 | `src/crate/config.py` | Loads `config.toml` and `.env` |
-| `src/crate/*.py` | library, matching, quality, tagger, tagio, origin, buckets, vibes, playlists, upgrades, buylist, spotify, stores, search, cli |
-| `buckets.toml` `energy.toml` `quality.toml` `buylist.toml` | Owner-editable settings |
+| `src/crate/*.py` | library, matching, quality, tagger, tagio, origin, buckets, vibes, suggest, roles, playlists, upgrades, buylist, spotify, stores, search, cli |
+| `buckets.toml` `roles.toml` `energy.toml` `quality.toml` `buylist.toml` | Owner-editable settings |
 | `src/crate/app.py` + `src/crate/app/index.html` | `crate app`: local review app (stdlib HTTP server on 127.0.0.1, JSON API, one HTML page) |
 | `src/crate/service.py` | `crate service`: launchd agent (`com.ocdj.crate`) that keeps `crate app` running from login |
 | `src/crate/mcp_server.py` | Local MCP server (stdio) with read-only tools |

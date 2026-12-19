@@ -1,0 +1,113 @@
+import json
+
+import numpy as np
+import pytest
+
+from crate import roles as rl
+from crate.library import Track
+from crate.playlists import build_groups
+from crate.suggest import RATE
+
+ORDER = ["opener", "booster", "maintainer", "reset", "peak", "pivot"]
+
+
+def ans(reason="r", **scores):
+    return {"scores": {r: scores.get(r, 0) for r in ORDER}, "known": True, "reason": reason}
+
+
+def test_shape_follows_the_song():
+    t = np.arange(RATE * 120) / RATE
+    kick = np.sin(2 * np.pi * 60 * t) * np.exp(-((t % 0.5) * 12)) + 0.05 * np.sin(2 * np.pi * 900 * t)
+    level = np.where(t < 40, 0.05, 1.0)  # quiet first third, then full
+    level[(t > 70) & (t < 85)] = 0.02  # a break, then the bass drops back in
+    s = rl.shape_of_audio((kick * level).astype(np.float32), RATE)
+    assert s["drops"] == 2 and 38 <= s["full_level_after_s"] <= 42 and s["rise"] > 0.3
+    assert len(s["energy_curve"]) == 12 and s["energy_curve"][0] < s["energy_curve"][-1]
+    assert rl.shape_of_audio(np.zeros(RATE * 5, dtype=np.float32), RATE) == {}
+
+
+def test_intensity_is_judged_within_the_bin():
+    def shape(x):
+        return dict.fromkeys(rl.RANKED, x)
+    shapes = {f"h{i}": shape(100 + i) for i in range(40)} | {f"r{i}": shape(i) for i in range(40)}
+    ranks = rl.intensity_ranks(shapes, {k: "House / Dance" if k[0] == "h" else "Hip-Hop / R&B" for k in shapes})
+    assert ranks["r39"]["in_its_bin"] > 95 and ranks["r39"]["in_library"] < 55
+    assert rl.intensity_ranks({}, {}) == {}
+
+
+def test_role_comes_from_both_passes_and_confidence_is_earned():
+    d = rl.decide_role([ans("a", peak=9, booster=6), ans("b", peak=10, booster=7)], ORDER)
+    assert d == {"role": "peak", "also": [], "confidence": "high", "reason": "b"}
+    d = rl.decide_role([ans(peak=8, booster=7), ans(peak=7, booster=8)], ORDER)
+    assert d["confidence"] == "low" and d["also"]  # the passes disagree
+    assert rl.decide_role([ans(reset=8, opener=7), ans(reset=8, opener=7)], ORDER)["also"] == ["opener"]
+
+
+@pytest.fixture
+def scene(config, cache, monkeypatch):
+    monkeypatch.setenv("APP_PROVIDER", "gemini")
+    tracks = [Track(key=f"t{i}", artist="A", title=f"S{i}") for i in range(3)]
+    results = {t.key: {"status": "matched", "bucket": "House / Dance", "genre_tags": []} for t in tracks[:2]}
+    sound = dict.fromkeys(rl.RANKED, 1.0)
+    monkeypatch.setattr(rl, "shapes", lambda ts, *a, **k: {t.key: sound for t in ts})
+    sent = []
+
+    def fake_ask(prompt, inputs, schema, on_attempt=None):
+        on_attempt()
+        ids = [x["id"] for x in json.loads(inputs["tracks"])]
+        sent.append((ids, inputs["examples"]))
+        scores = [{"role": r, "score": 9 if r == "maintainer" else 2} for r in ORDER]
+        bad = {"id": "99", "known": False, "reason": "invented", "scores": scores}
+        return {"tracks": [{"id": i, "known": False, "reason": "steady", "scores": scores} for i in ids] + [bad]}
+
+    monkeypatch.setattr(rl, "ask", fake_ask)
+    return tracks, results, sent
+
+
+def test_run_roles_asks_twice_caches_and_respects_the_cap(scene, config, cache):
+    tracks, results, sent = scene
+    cache.set("decisions", "t2", {"role": "peak"})
+    out = rl.run_roles(tracks, results, config, cache)
+    assert out["tracks"] == 2 and out["waiting_for_lookup"] == 1
+    assert [s[0] for s in sent] == [["0", "1"], ["1", "0"]]  # second pass in reverse order
+    assert '"role": "peak"' in sent[0][1]  # the owner's own choice is shown as an example
+    assert cache.get("roles", "t0")["role"] == "maintainer" and not cache.has("roles", "99")
+    rl.run_roles(tracks, results, config, cache)
+    assert len(sent) == 2  # never sent again
+    cache.delete("roles", "t0")
+    cache.set("ai_usage", rl.Usage(cache, 1).day, 49)  # room for one request, but a batch needs two
+    assert "tomorrow" in rl.run_roles(tracks, results, config, cache)["note"] and len(sent) == 2
+
+
+def test_your_role_wins(cache):
+    cache.set("roles", "a", {"role": "peak", "also": ["booster"], "confidence": "high", "reason": "x"})
+    ids = set(ORDER)
+    assert rl.role_of(cache, "a", None, ids)["role"] == "peak"
+    assert rl.role_of(cache, "a", {"role": "reset"}, ids) == {"role": "reset", "also": [], "confidence": "you", "reason": ""}
+    assert rl.role_of(cache, "a", {"role": "none"}, ids) == {}
+
+
+def test_no_gemini_is_said_plainly(config, cache):
+    with pytest.raises(RuntimeError, match="Gemini"):
+        rl.run_roles([], {}, config, cache)
+
+
+def test_role_playlists(config):
+    tracks = [Track(key="a", path="/m/a.mp3"), Track(key="b", path="/m/b.mp3")]
+    info = {"a": {"role": {"role": "peak", "also": ["booster"], "confidence": "high"}},
+            "b": {"role": {"role": "peak", "also": [], "confidence": "low"}}}
+    g = build_groups(tracks, info, config, set())["By Set Role"]
+    assert g["Peak energy"] == ["a"] and "Opener" in g and g["Not sure yet"] == ["b"]
+
+
+def test_role_hashtag_is_written_and_replaced(config):
+    from crate.buckets import Buckets
+    from crate.tagger import plan_track
+
+    b = Buckets(config.settings("buckets"))
+    r = {"status": "matched", "bucket": "House / Dance", "genre_tags": [], "origin": {}}
+    t = Track(key="a", comments="mine #role-peak")
+    plan = plan_track(t, r, None, {"written": {"tags": ["#role-peak"]}}, b, set(), role={"role": "opener", "also": [], "confidence": "high"})
+    assert plan["set"]["comments"] == "mine #role-opener"
+    low = plan_track(Track(key="a"), r, None, {}, b, set(), role={"role": "opener", "also": [], "confidence": "low"})
+    assert low["tags"] == []  # guesses stay in the app until you confirm them

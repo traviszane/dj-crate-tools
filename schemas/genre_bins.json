@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "genre_bins",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["genres"],
+  "properties": {
+    "genres": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["genre", "bin", "confidence", "reason"],
+        "properties": {
+          "genre": {"type": "string"},
+          "bin": {"type": "string"},
+          "confidence": {"type": "string", "enum": ["high", "medium", "low"]},
+          "reason": {"type": "string", "maxLength": 300}
+        }
+      }
+    }
+  }
+}

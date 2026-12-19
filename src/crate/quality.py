@@ -27,7 +27,8 @@ class FfmpegMissing(RuntimeError):
 
 
 def ffmpeg_path() -> str | None:
-    return shutil.which("ffmpeg")
+    """ffmpeg on PATH, or where Homebrew puts it: background apps (launchd) get a bare PATH."""
+    return shutil.which("ffmpeg") or shutil.which("ffmpeg", path="/opt/homebrew/bin:/usr/local/bin")
 
 
 def expand_grades(names: list[str] | str) -> set[str]:

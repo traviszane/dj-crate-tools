@@ -240,9 +240,9 @@ def test_default_overwrite_from_config(project, config, cache, monkeypatch, caps
     seen = {}
     real = plan_track
 
-    def spy(t, result, vibe, state, b, overwrite):
+    def spy(t, result, vibe, state, b, overwrite, role=None):
         seen["overwrite"] = overwrite
-        return real(t, result, vibe, state, b, overwrite)
+        return real(t, result, vibe, state, b, overwrite, role)
 
     monkeypatch.setattr("crate.tagger.plan_track", spy)
     monkeypatch.setattr("crate.http.Http", lambda config, cache=None: FakeHttp(standard_routes(LOOKUP_DB), cache))

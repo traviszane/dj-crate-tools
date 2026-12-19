@@ -86,6 +86,13 @@
   .chip b { display: block; font-size: 20px; line-height: 1.1; }
   .chip span { font-size: 11.5px; color: var(--muted); }
   .chip[aria-pressed=true] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+  .pick .label { width: 92px; }
+  .pill { background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; cursor: pointer; font-weight: 600; }
+  .pill:hover { border-color: var(--accent); }
+  .pill[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .pill i { font-style: normal; font-weight: 400; opacity: .7; margin-left: 4px; }
+  @media (max-width: 760px) { .pick .label { width: 100%; } }
   .panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; }
   .runbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .btn { background: var(--card-2); border: 1px solid var(--line); border-radius: 7px; padding: 7px 12px; cursor: pointer; font-weight: 600; white-space: nowrap; }
@@ -180,6 +187,7 @@
         </select>
         <button class="btn" data-job="audit" title="Spectral quality check of your files (needs ffmpeg).">Quality audit</button>
         <button class="btn" data-job="vibes" title="Gemini vibe words + suggested energy. Capped per day in config.toml.">Vibes (Gemini)</button>
+        <button class="btn" data-job="roles" title="Opener, booster, maintainer, reset, peak or pivot for every looked-up track, from how the whole song sounds plus Gemini. Capped per day.">Set roles</button>
         <button class="btn" data-job="playlists" title="Make the playlists-only XML for Rekordbox.">Build Rekordbox playlists</button>
         <button class="btn" data-job="rescan" title="Re-read your folders and Rekordbox export.">Rescan library</button>
         <div class="progress" id="progress" hidden>
@@ -189,10 +197,10 @@
       </div>
     </div>
 
+    <div id="picks"></div>
     <div class="filters">
-      <input type="search" id="q" placeholder="Search artist, title, genre, #tag...">
+      <input type="search" id="q" placeholder="Find a song, artist or album">
       <select id="fStatus"><option value="">Any status</option><option value="needs_review">Needs review</option><option value="not_found">Not found</option><option value="matched">Matched</option><option value="rejected">Rejected by you</option><option value="not_looked_up">Not looked up yet</option></select>
-      <select id="fBin"><option value="">Any bin</option><option value="__none">No bin</option></select>
       <select id="fCountry"><option value="">Any country</option></select>
       <select id="fLang"><option value="">Any language</option></select>
       <select id="fGrade"><option value="">Any quality</option></select>
@@ -210,9 +218,11 @@
           <th data-sort="artist">Track</th>
           <th data-sort="status">Status</th>
           <th data-sort="bin">Genre now &rarr; bin</th>
+          <th data-sort="role">Set role</th>
           <th class="nosort hide-sm">Hashtags (Comments)</th>
           <th data-sort="origin" class="hide-sm">Origin</th>
           <th data-sort="grade" class="hide-sm">Quality</th>
+          <th data-sort="added" class="hide-sm">Imported</th>
           <th data-sort="plays" class="hide-sm">Plays / &#9733;</th>
         </tr></thead>
         <tbody id="rows"></tbody>
@@ -223,7 +233,12 @@
 
   <section id="tab-genres" hidden>
     <p class="note">Genres and tags that didn&rsquo;t match any bin, with how many tracks have them. Pick a bin to add the genre to <code>buckets.toml</code>, or Ignore if it isn&rsquo;t a genre. Changes apply right away, with no new lookups.</p>
-    <div class="tablewrap"><table><thead><tr><th class="nosort">Genre / tag</th><th class="nosort">Tracks</th><th class="nosort">Send to</th></tr></thead><tbody id="genreRows"></tbody></table></div>
+    <div class="filters">
+      <button class="btn" data-job="suggest" title="Measures how a few songs with each genre sound (on this Mac), then asks Gemini for the best bin. Nothing is applied until you choose it.">Suggest bins</button>
+      <button class="btn primary" id="useSure" hidden></button>
+      <span class="muted" id="suggestMsg"></span>
+    </div>
+    <div class="tablewrap"><table><thead><tr><th class="nosort">Genre / tag</th><th class="nosort">Tracks</th><th class="nosort">Suggested bin</th><th class="nosort">Send to</th></tr></thead><tbody id="genreRows"></tbody></table></div>
   </section>
 
   <section id="tab-help" class="help" hidden>
@@ -235,6 +250,10 @@
       <li><b>Write.</b> &ldquo;Review &amp; write&rdquo; shows exactly how many files and fields will change before anything happens. Each file&rsquo;s original tags are backed up first, and WAV files are never written.</li>
       <li><b>Reload in Rekordbox.</b> Select the tracks, right-click &rarr; <b>Reload Tag</b>. Then sort by the Genre column, or search Comments for a hashtag like <code>#lang-spanish</code>, or build Intelligent Playlists on them. &ldquo;Build Rekordbox playlists&rdquo; makes ready-made bins (import playlists only).</li>
     </ol>
+    <h3>Finding songs</h3>
+    <p>Click a choice in <b>Imported</b>, <b>Genre</b>, <b>Style</b> or <b>Released</b>, and combine them: Pop + 1980s is old pop, Pop + 2020s is new pop. <b>Imported</b> comes from the folder directly inside your DJ Library, such as <code>Import 4_21_26</code>; folders inside that don&rsquo;t count. Search is for finding one song, artist or album.</p>
+    <h3>Set roles</h3>
+    <p><b>Set roles</b> gives each looked-up song one job in a set: opener, momentum booster, maintainer, energy reset, peak or pivot. OCDJ measures the whole song on this Mac, compares it with songs in the same bin, and asks Gemini twice. When the answers aren&rsquo;t clear, the song goes under <b>Not sure yet</b> and nothing is written. Correct one in its panel, or several at once with Set role: your choice always wins, and OCDJ shows your corrections to the AI so it learns your taste. Change what each role means in <code>roles.toml</code>.</p>
     <h3>What gets written</h3>
     <ul>
       <li><b>Genre</b> becomes one bin. The old genre is kept in Comments as a hashtag. A bin you set yourself is never replaced.</li>
@@ -250,6 +269,7 @@
 <div class="bulk" id="bulk">
   <b id="bulkCount"></b>
   <select id="bulkBin"><option value="">Set bin&hellip;</option></select>
+  <select id="bulkRole"><option value="">Set role&hellip;</option></select>
   <button class="btn" data-bulk="accept">Accept match</button>
   <button class="btn" data-bulk="reject">Reject match</button>
   <button class="btn" data-bulk="fixtags" title="Write the found Artist/Title over mixed-up tags (only tracks that have a fix)">Fix artist &amp; title</button>
@@ -292,14 +312,14 @@ function toast(msg) { const t = $("toast"); t.innerHTML = msg; t.classList.add("
 async function load() {
   DATA = await api("/api/library");
   const keyed = {}; DATA.rows.forEach((r) => (keyed[r.key] = r)); DATA.byKey = keyed;
-  fillSelect($("fBin"), DATA.buckets.map((b) => [b, b]), 2);
   fillSelect($("bulkBin"), DATA.buckets.map((b) => [b, b]), 1);
+  fillSelect($("bulkRole"), DATA.roles.map((x) => [x.id, x.name]), 1);
   const used = (k) => [...new Set(DATA.rows.map((r) => r[k]).filter(Boolean))];
   const cName = Object.fromEntries(DATA.countries), lName = Object.fromEntries(DATA.languages);
   fillSelect($("fCountry"), used("country").map((c) => [c, cName[c] || c]).sort((a, b) => a[1].localeCompare(b[1])), 1);
   fillSelect($("fLang"), used("language").map((c) => [c, lName[c] || c]).sort((a, b) => a[1].localeCompare(b[1])), 1);
   fillSelect($("fGrade"), used("grade").map((g) => [g, g]), 1);
-  warnings(); chips(); render(); genres(); job(DATA.job);
+  warnings(); chips(); picks(); render(); genres(); job(DATA.job);
   if (openKey && DATA.byKey[openKey]) openDrawer(openKey);
 }
 function fillSelect(sel, opts, keep) {
@@ -331,8 +351,45 @@ function chips() {
   ];
   $("chips").innerHTML = list.map(([k, v, t]) => `<button class="chip" data-chip="${k}" aria-pressed="${chip === k}"><b>${v.toLocaleString()}</b><span>${t}</span></button>`).join("");
 }
+// Click-to-filter rows: import date, bin, style, decade. Search is only for finding a song.
+const PICK = { batch: "", bin: "", style: "", role: "", decade: "" };
+const batchName = (b) => (DATA.batches.find(([k]) => k === b) || ["", ""])[1];
+const decadeOf = (y) => (!y ? "" : y < 1970 ? "Before 1970" : `${Math.floor(y / 10) * 10}s`);
+// A style also covers its subgenres: #disco includes #nu-disco, #r-and-b includes #contemporary-r-and-b.
+const hasStyle = (r, s) => r.styles.some((t) => `-${t.slice(1)}-`.includes(`-${s}-`)) || (s === "r-and-b" && r.styles.includes("#rnb"));
+const mainStyle = (s) => (DATA.main_styles.find(([k]) => k === s) || [])[1];
+const styleName = (s) => mainStyle(s) || s.split("-").map((w) => (w === "and" ? "&" : w[0].toUpperCase() + w.slice(1))).join(" ");
+const roleName = (id) => (DATA.roles.find((x) => x.id === id) || {}).name || "";
+const unsure = (r) => r.role.confidence === "low";
+// The role rows show songs whose main role it is; guesses sit under "Not sure yet" until you confirm them.
+const hasRole = (r, v) => (v === "__unsure" ? unsure(r) : r.role.role === v && !unsure(r));
+const PICKS = {
+  batch: (r, v) => r.batch === v, bin: (r, v) => (v === "__none" ? !r.bucket && r.status !== "not_looked_up" : r.bucket === v),
+  style: hasStyle, role: hasRole, decade: (r, v) => decadeOf(r.year) === v,
+};
+const passPicks = (r, except) => Object.keys(PICK).every((k) => k === except || !PICK[k] || PICKS[k](r, PICK[k]));
+function picks() {
+  // Counts show what you'd get with the other rows' choices kept.
+  const pills = (kind, list, label) => {
+    const pool = DATA.rows.filter((r) => passPicks(r, kind));
+    const items = list.map(([v, t]) => [v, t, pool.filter((r) => PICKS[kind](r, v)).length]).filter(([v, , n]) => n || PICK[kind] === v);
+    return `<div class="pick"><span class="label">${label}</span><button class="pill" data-pick="${kind}" data-v="" aria-pressed="${!PICK[kind]}">All</button>` +
+      items.map(([v, t, n]) => `<button class="pill" data-pick="${kind}" data-v="${esc(v)}" aria-pressed="${PICK[kind] === v}">${esc(t)}<i>${n.toLocaleString()}</i></button>`).join("");
+  };
+  const seen = {};
+  DATA.rows.forEach((r) => r.styles.forEach((t) => { const s = t.slice(1); seen[s] = (seen[s] || 0) + 1; }));
+  const more = Object.entries(seen).filter(([s, n]) => n > 1 && !mainStyle(s)).sort((a, b) => a[0].localeCompare(b[0]));
+  const isMore = PICK.style && !mainStyle(PICK.style);
+  const moreSel = `<select id="moreStyles" aria-label="More styles"><option value="">More styles&hellip;</option>${more.map(([s, n]) => `<option value="${esc(s)}" ${isMore && PICK.style === s ? "selected" : ""}>${esc(styleName(s))} (${n})</option>`).join("")}</select>`;
+  const decades = [...new Set(DATA.rows.map((r) => decadeOf(r.year)).filter(Boolean))].sort((a, b) => (a[0] === "B" ? 1 : b[0] === "B" ? -1 : b.localeCompare(a)));
+  $("picks").innerHTML = pills("batch", DATA.batches, "Imported") + "</div>" +
+    pills("bin", [...DATA.buckets.map((b) => [b, b]), ["__none", "No bin"]], "Genre") + "</div>" +
+    pills("style", DATA.main_styles, "Style") + moreSel + "</div>" +
+    pills("role", [...DATA.roles.map((x) => [x.id, x.name]), ["__unsure", "Not sure yet"]], "Set role") + "</div>" +
+    pills("decade", decades.map((d) => [d, d]), "Released") + "</div>";
+}
 function filtered() {
-  const q = $("q").value.trim().toLowerCase(), st = $("fStatus").value, bin = $("fBin").value, co = $("fCountry").value,
+  const q = $("q").value.trim().toLowerCase(), st = $("fStatus").value, co = $("fCountry").value,
         la = $("fLang").value, gr = $("fGrade").value, ch = $("fChanges").checked, de = $("fDecided").checked;
   return DATA.rows.filter((r) => {
     if (chip === "needs_review" && r.status !== "needs_review") return false;
@@ -344,14 +401,14 @@ function filtered() {
     if (chip === "ready" && !isReady(r)) return false;
     if (chip === "written" && !r.written_at) return false;
     if (st && r.status !== st) return false;
-    if (bin === "__none" ? r.bucket : bin && r.bucket !== bin) return false;
+    if (!passPicks(r)) return false;
     if (co && r.country !== co) return false;
     if (la && r.language !== la) return false;
     if (gr && r.grade !== gr) return false;
     if (ch && !Object.keys(r.changes).length) return false;
     if (de && !Object.keys(r.decision).length) return false;
     if (q) {
-      const hay = [r.artist, r.title, r.mix, r.current.genre, r.bucket, r.current.comments, r.tags.join(" "), r.vibes.join(" "), r.path].join(" ").toLowerCase();
+      const hay = [r.artist, r.title, r.mix, r.album, r.tags.join(" ")].join(" ").toLowerCase();
       if (!q.split(/\s+/).every((w) => hay.includes(w))) return false;
     }
     return true;
@@ -361,14 +418,14 @@ function sortRows(rows) {
   const k = sort.key, d = sort.dir;
   const val = { artist: (r) => (r.artist + " " + r.title).toLowerCase(), status: (r) => STATUS_RANK[r.status] * 10 + (1 - r.confidence),
     bin: (r) => (r.bucket || "~").toLowerCase(), origin: (r) => (r.country || "~") + (r.language || "~"), grade: (r) => r.grade || "~",
-    plays: (r) => -(r.plays * 10 + r.rating) }[k];
+    role: (r) => (r.role.role ? DATA.roles.findIndex((x) => x.id === r.role.role) : 99) * 10 + (r.role.confidence === "low" ? 5 : 0), added: (r) => r.batch || "~", plays: (r) => -(r.plays * 10 + r.rating) }[k];
   return rows.sort((a, b) => { const x = val(a), y = val(b); return (x < y ? -1 : x > y ? 1 : 0) * d; });
 }
 function render() {
   VIEW = sortRows(filtered());
   const pages = Math.max(1, Math.ceil(VIEW.length / PAGE)); page = Math.min(page, pages - 1);
   const slice = VIEW.slice(page * PAGE, page * PAGE + PAGE);
-  $("rows").innerHTML = slice.map(rowHtml).join("") || `<tr><td colspan="8" class="muted" style="padding:24px">No tracks match these filters.</td></tr>`;
+  $("rows").innerHTML = slice.map(rowHtml).join("") || `<tr><td colspan="10" class="muted" style="padding:24px">No tracks match these filters.</td></tr>`;
   $("pageInfo").textContent = `${VIEW.length.toLocaleString()} tracks · page ${page + 1} of ${pages}`;
   $("selAll").checked = slice.length && slice.every((r) => selected.has(r.key));
   bulkBar();
@@ -389,9 +446,11 @@ function rowHtml(r) {
     <td class="t"><div>${esc(r.title)}${r.mix ? ` <span class="muted">(${esc(r.mix)})</span>` : ""}</div><div class="a">${esc(r.artist)}</div></td>
     <td>${st}${dec}${written}</td>
     <td>${genre}${kept}</td>
+    <td title="${esc(r.role.reason || "")}">${r.role.role ? `${esc(roleName(r.role.role))}${unsure(r) ? ' <span class="muted">(a guess)</span>' : ""}${r.role.also.length ? `<div class="muted" style="font-size:12px">also ${esc(r.role.also.map(roleName).join(", ").toLowerCase())}</div>` : ""}` : '<span class="muted">—</span>'}</td>
     <td class="hide-sm"><div class="tags">${tags || '<span class="muted">—</span>'}</div></td>
     <td class="hide-sm mono" style="font-size:12px">${origin || '<span class="muted">—</span>'}</td>
     <td class="hide-sm">${grade}</td>
+    <td class="hide-sm" style="white-space:nowrap">${esc(batchName(r.batch)) || '<span class="muted">—</span>'}</td>
     <td class="hide-sm mono" style="font-size:12px">${r.plays || 0} / ${r.rating ? "&#9733;".repeat(r.rating) : "—"}</td>
   </tr>`;
 }
@@ -444,6 +503,8 @@ function openDrawer(key) {
     </div>` : ""}
     <span class="label">Your decisions</span>
     <div class="field"><label>Bin</label><select data-act="bucket">${binOpts}</select></div>
+    <div class="field"><label>Set role</label><select data-act="role">${[["", "— automatic —"], ["none", "No role"], ...DATA.roles.map((x) => [x.id, x.name])].map(([v, t]) => `<option value="${esc(v)}" ${(r.decision.role || "") === v ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></div>
+    ${r.role.reason ? `<p class="note"><b>${esc(roleName(r.role.role))}</b> (${esc(r.role.confidence)} confidence): ${esc(r.role.reason)}</p>` : ""}
     <div class="field"><label>Country</label><select data-act="country">${opt(DATA.countries, dCountry)}</select></div>
     <div class="field"><label>Language</label><select data-act="language">${opt(DATA.languages, dLang)}</select></div>
     <div class="field"><label>Skip</label><label class="toggle"><input type="checkbox" data-act="skip" ${r.decision.skip ? "checked" : ""}> Never write tags to this track</label></div>
@@ -511,6 +572,8 @@ async function pollJob() {
     clearInterval(polling); polling = null;
     if (j.name === "playlists" && j.result) toast(`Playlists file ready: <code>${esc(j.result.path)}</code><br>Import playlists only (see How it works).`);
     else if (j.name === "audit" && j.result) toast("Audit done: " + esc(Object.entries(j.result).map(([g, n]) => `${g} ${n}`).join(", ")));
+    else if (j.name === "suggest" && j.result) toast(`Suggested a bin for ${j.result.suggested} genre(s).${j.result.ai ? "" : " Based on your songs only: turn on Gemini for better ones."} ${esc(j.result.note || "")}`);
+    else if (j.name === "roles" && j.result) toast(`Set role chosen for ${j.result.tracks.toLocaleString()} song(s). ${esc(j.result.note || "")} ${j.result.waiting_for_lookup ? `${j.result.waiting_for_lookup.toLocaleString()} songs need Look up tracks first.` : ""}`);
     else if (j.name === "vibes" && j.result) toast(`Vibes added to ${j.result.tracks} track(s). ${esc((j.result.notes || []).slice(-1)[0] || "")}`);
     await load();
   } else if (j.done && j.done % 25 === 0) { load(); }
@@ -524,9 +587,25 @@ async function runJob(name) {
 function genres() {
   const opts = DATA.buckets.map((b) => `<option value="${esc(b)}">${esc(b)}</option>`).join("");
   $("unmappedCount").textContent = DATA.unmapped.length ? `(${DATA.unmapped.length})` : "";
-  $("genreRows").innerHTML = DATA.unmapped.map(([g, n]) => `<tr><td>${esc(g)}</td><td class="mono">${n}</td><td>
+  $("genreRows").innerHTML = DATA.unmapped.map(([g, n]) => `<tr><td>${esc(g)}</td><td class="mono">${n}</td><td>${suggestion(g)}</td><td>
     <select data-genre="${esc(g)}"><option value="">Choose&hellip;</option>${opts}<option value="__ignore">Ignore (not a genre)</option></select></td></tr>`).join("")
-    || `<tr><td colspan="3" class="muted" style="padding:20px">Every genre found so far fits a bin.</td></tr>`;
+    || `<tr><td colspan="4" class="muted" style="padding:20px">Every genre found so far fits a bin.</td></tr>`;
+  const sure = sureGenres().length;
+  $("useSure").hidden = !sure; $("useSure").textContent = `Use all ${sure} confident suggestion${sure === 1 ? "" : "s"}`;
+}
+const sureGenres = () => DATA.unmapped.map(([g]) => g).filter((g) => DATA.suggestions[g] && DATA.suggestions[g].confidence === "high");
+function suggestion(g) {
+  const s = DATA.suggestions[g];
+  if (!s) return `<span class="muted">—</span>`;
+  return `<button class="btn" data-use="${esc(g)}">Use ${esc(s.bin)}</button> <span class="muted" style="font-size:12.5px">${esc(s.confidence)} confidence. ${esc(s.reason)}</span>`;
+}
+async function mapGenres(list) {
+  let n = 0;
+  try {
+    for (const [genre, bin] of list) { await api("/api/map-genre", bin === "Ignore" || bin === "__ignore" ? { genre, ignore: true } : { genre, bucket: bin }); n++; }
+    toast(list.length === 1 ? `Saved to buckets.toml: ${esc(list[0][0])} &rarr; ${esc(list[0][1].replace("__ignore", "Ignore"))}` : `Saved ${n} genres to buckets.toml.`);
+  } catch (err) { toast(`Saved ${n} of ${list.length}. ${esc(err.message)}`); }
+  await load();
 }
 
 // ---- wiring -------------------------------------------------------------------------------
@@ -541,6 +620,11 @@ document.addEventListener("click", (e) => {
   if (c) { chip = c.dataset.chip === chip ? "" : c.dataset.chip; page = 0; chips(); render(); return; }
   const th = e.target.closest("th[data-sort]");
   if (th) { sort = { key: th.dataset.sort, dir: sort.key === th.dataset.sort ? -sort.dir : 1 }; render(); return; }
+  const pk = e.target.closest("[data-pick]");
+  if (pk) { const k = pk.dataset.pick; PICK[k] = PICK[k] === pk.dataset.v ? "" : pk.dataset.v; page = 0; picks(); render(); return; }
+  const u = e.target.closest("[data-use]");
+  if (u) { mapGenres([[u.dataset.use, DATA.suggestions[u.dataset.use].bin]]); return; }
+  if (e.target.closest("#useSure")) { mapGenres(sureGenres().map((g) => [g, DATA.suggestions[g].bin])); return; }
   const j = e.target.closest("[data-job]");
   if (j) { runJob(j.dataset.job); return; }
   const b = e.target.closest("[data-bulk]");
@@ -570,19 +654,18 @@ document.addEventListener("change", async (e) => {
   if (e.target.id === "selAll") {
     VIEW.slice(page * PAGE, page * PAGE + PAGE).forEach((r) => (e.target.checked ? selected.add(r.key) : selected.delete(r.key))); render(); return;
   }
+  if (e.target.id === "bulkRole" && e.target.value) { const v = e.target.value; e.target.value = ""; decide([...selected], { role: v }); return; }
   if (e.target.id === "bulkBin" && e.target.value) { const v = e.target.value; e.target.value = ""; decide([...selected], { bucket: v }); return; }
   if (e.target.matches("[data-genre]") && e.target.value) {
-    const genre = e.target.dataset.genre, v = e.target.value;
-    try { await api("/api/map-genre", v === "__ignore" ? { genre, ignore: true } : { genre, bucket: v }); toast(`Saved to buckets.toml: ${esc(genre)} &rarr; ${esc(v === "__ignore" ? "ignore" : v)}`); await load(); }
-    catch (err) { toast(esc(err.message)); }
-    return;
+    await mapGenres([[e.target.dataset.genre, e.target.value]]); return;
   }
-  if (["fStatus", "fBin", "fCountry", "fLang", "fGrade", "fChanges", "fDecided"].includes(e.target.id)) { page = 0; render(); }
+  if (e.target.id === "moreStyles") { PICK.style = e.target.value; page = 0; picks(); render(); return; }
+  if (["fStatus", "fCountry", "fLang", "fGrade", "fChanges", "fDecided"].includes(e.target.id)) { page = 0; render(); }
 });
 $("q").addEventListener("input", () => { page = 0; render(); });
 $("prev").onclick = () => { page = Math.max(0, page - 1); render(); };
 $("next").onclick = () => { page += 1; render(); };
-$("clearFilters").onclick = () => { ["q", "fStatus", "fBin", "fCountry", "fLang", "fGrade"].forEach((id) => ($(id).value = "")); $("fChanges").checked = $("fDecided").checked = false; chip = ""; page = 0; chips(); render(); };
+$("clearFilters").onclick = () => { ["q", "fStatus", "fCountry", "fLang", "fGrade"].forEach((id) => ($(id).value = "")); $("fChanges").checked = $("fDecided").checked = false; chip = ""; Object.keys(PICK).forEach((k) => (PICK[k] = "")); page = 0; chips(); picks(); render(); };
 $("writeReady").onclick = () => { const keys = (selected.size ? [...selected] : DATA.rows.filter(isReady).map((r) => r.key)); confirmWrite(keys); };
 $("stopJob").onclick = () => api("/api/stop", {});
 $("modal").addEventListener("click", (e) => { if (e.target.id === "modal" || e.target.closest("[data-close-modal]")) closeModal(); });
@@ -599,6 +682,7 @@ $("drawer").addEventListener("change", (e) => {
   const el = e.target.closest("[data-act]"); if (!el || !openKey) return;
   const k = [openKey], v = el.value;
   if (el.dataset.act === "bucket") decide(k, { bucket: v });
+  else if (el.dataset.act === "role") decide(k, { role: v });
   else if (el.dataset.act === "country") decide(k, { country: v === "__auto" ? null : v });
   else if (el.dataset.act === "language") decide(k, { language: v === "__auto" ? null : v });
   else if (el.dataset.act === "skip") decide(k, { skip: el.checked });

@@ -1,3 +1,4 @@
+import tomllib
 import os
 
 from crate.config import load_config
@@ -8,7 +9,8 @@ from conftest import REPO
 def test_loads_repo_config():
     config = load_config(REPO / "config.toml")
     assert config.model.startswith("gemini-")
-    assert config.ai["provider"] == "fake"
+    # The committed file, not the owner's private/local.toml, which may turn Gemini on.
+    assert tomllib.loads((REPO / "config.toml").read_text())["ai"]["provider"] == "fake"
     assert config.section("vibes")["daily_request_cap"] == 50
     assert config.path("prompts") == REPO / "prompts"
     for name in ("buckets", "energy", "quality", "buylist"):
@@ -18,8 +20,8 @@ def test_loads_repo_config():
 def test_repo_settings_files_have_the_owner_buckets():
     config = load_config(REPO / "config.toml")
     names = [b["name"] for b in config.settings("buckets")["bucket"]]
-    assert names == ["House / Dance", "Hip-Hop / R&B", "Pop / Open Format", "Latin / Afro", "Rock / Indie",
-                     "Electronic / Bass", "Chill / Downtempo", "Throwbacks / Classics"]
+    assert names == ["House / Dance", "Techno / Trance", "Hip-Hop / R&B", "Pop / Open Format", "Latin / Afro", "Rock / Indie",
+                     "Electronic / Bass", "Chill / Downtempo", "Throwbacks / Classics", "Holiday"]
     q = config.settings("quality")["grades"]
     assert (q["transcode_below_khz"], q["true_above_khz"]) == (16.5, 19.5)
 

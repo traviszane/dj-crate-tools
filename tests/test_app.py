@@ -209,7 +209,7 @@ def test_other_sites_cannot_read_or_change_anything(server):
     assert _status(base, "/api/decide", "OPTIONS", {"Origin": "https://evil.example"})[0] == 403
     # Only JSON, only sane shapes, nothing huge; wrong tokens fail.
     assert _status(base, "/api/decide", "POST", {**tok, "Content-Type": "text/plain"}, body)[0] == 415
-    assert _status(base, "/api/decide", "POST", {**tok, "X-OCDJ-Token": app.token[:-1] + "x"}, body)[0] == 403
+    assert _status(base, "/api/decide", "POST", {**tok, "X-OCDJ-Token": app.token[:-1] + ("y" if app.token[-1] == "x" else "x")}, body)[0] == 403
     bad = json.dumps({"keys": "x"}).encode()
     assert _status(base, "/api/decide", "POST", tok, bad)[0] == 400
     assert _status(base, "/api/run", "POST", tok, json.dumps({"job": "rescan", "limit": "9; rm"}).encode())[0] == 400

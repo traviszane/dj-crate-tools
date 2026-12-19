@@ -73,8 +73,11 @@ class App:
 
     # --- library ---------------------------------------------------------------------------
     def library(self) -> dict:
-        from .buckets import Buckets
+        from .buckets import MAIN_STYLES, Buckets
         from .quality import cached_result
+        from .library import import_batch
+        from .roles import role_list, role_of
+        from .suggest import current, unmapped_genres
         from .tagger import plan_track, results_for
 
         config = self.config()
@@ -85,13 +88,20 @@ class App:
             buckets = Buckets(config.settings("buckets"))
             overwrite = set(config.section("tagging").get("overwrite", []))
             qrules = config.settings("quality")
-            rows, unmapped = [], {}
+            roles = role_list(config)
+            role_ids = {x["id"] for x in roles}
+            rows, batches, folders = [], {}, config.folders()
+            unmapped = {g: len(ts) for g, ts in unmapped_genres(tracks, results).items()}
             for t in tracks:
                 r = results.get(t.key)
                 vibe = cache.get("vibes", t.key)
                 state = cache.get("write_state", t.key, {"written": {}})
                 audit = cached_result(cache, t.path, qrules) if t.path else None
+                batch, batch_label = import_batch(t.path, folders)
+                if batch:
+                    batches[batch] = batch_label
                 row = {
+                    "batch": batch, "album": t.album, "styles": [], "year": t.year or 0,
                     "key": t.key, "artist": t.artist, "title": t.title, "mix": t.mix, "path": t.path,
                     "folder": t.folder, "in_rekordbox": t.in_rekordbox, "rating": t.rating, "plays": t.play_count,
                     "kind": t.kind, "bitrate": t.bitrate, "wav": t.is_wav, "playlists": t.playlists,
@@ -104,11 +114,15 @@ class App:
                     "energy": (vibe or {}).get("energy"), "written_at": state.get("time", ""),
                     "skip": False, "unmapped": [],
                 }
+                if not r and buckets.is_holiday(t.artist, t.title, t.album):
+                    row["bucket"] = buckets.holiday_bucket  # clear from its name, before any lookup
+                row["role"] = role_of(cache, t.key, row["decision"], role_ids)
                 if r:
-                    plan = plan_track(t, r, vibe, state, buckets, overwrite)
+                    plan = plan_track(t, r, vibe, state, buckets, overwrite, row["role"])
                     o = plan["origin"]
                     row.update(
                         status=r["status"], confidence=r.get("confidence", 0), bucket=r.get("bucket", ""),
+                        styles=r.get("genre_tags", []), year=r.get("bucket_year") or t.year or 0,
                         tags=plan["tags"], changes=plan["set"],
                         kept={k: list(v) for k, v in plan["kept"].items()},
                         country=o.get("country", ""), language=o.get("language", ""),
@@ -120,9 +134,7 @@ class App:
                         from .tagger import bucketing
 
                         ia = r["if_accepted"]
-                        row["if_accepted_bucket"] = bucketing(ia["genre_inputs"], ia["bucket_year"], buckets, config)["bucket"]
-                    for g in r.get("unmapped", []):
-                        unmapped[g] = unmapped.get(g, 0) + 1
+                        row["if_accepted_bucket"] = bucketing(ia["genre_inputs"], ia["bucket_year"], buckets, config, t)["bucket"]
                     # Written already, but Rekordbox (or the export) doesn't show it yet.
                     if state.get("time") and not plan["set"].keys() - {"comments"} and \
                             set(plan["tags"]) <= set(state.get("written", {}).get("tags", [])):
@@ -134,6 +146,10 @@ class App:
                 "rows": rows,
                 "buckets": buckets.names,
                 "unmapped": sorted(([g, n] for g, n in unmapped.items()), key=lambda x: (-x[1], x[0].lower())),
+                "roles": [{k: x[k] for k in ("id", "name", "about")} for x in roles],
+                "main_styles": list(MAIN_STYLES.items()),
+                "batches": sorted(batches.items(), reverse=True),
+                "suggestions": current(cache, list(unmapped), buckets.names),
                 "countries": sorted(([c, n.replace("-", " ").title()] for c, n in COUNTRY_NAMES.items()), key=lambda x: x[1]),
                 "languages": sorted(([c, n.title()] for c, n in LANGUAGE_NAMES.items()), key=lambda x: x[1]),
                 "folders": {k: str(v) for k, v in config.folders().items()},
@@ -156,7 +172,7 @@ class App:
                 for field, value in patch.items():
                     if field not in DECISION_FIELDS:
                         continue
-                    if value is None or value == "" and field in ("match", "bucket"):
+                    if value is None or value == "" and field in ("match", "bucket", "role"):
                         d.pop(field, None)
                     else:
                         d[field] = value
@@ -176,6 +192,7 @@ class App:
     # --- write ------------------------------------------------------------------------------
     def plan_for(self, keys: list[str]):
         from .buckets import Buckets
+        from .roles import role_list, role_of
         from .tagger import plan_track, results_for
 
         config = self.config()
@@ -184,11 +201,13 @@ class App:
         results = results_for(tracks, cache, config)
         buckets = Buckets(config.settings("buckets"))
         overwrite = set(config.section("tagging").get("overwrite", []))
+        role_ids = {x["id"] for x in role_list(config)}
         plans = {}
         for t in tracks:
             if t.key in results:
                 state = cache.get("write_state", t.key, {"written": {}})
-                plans[t.key] = plan_track(t, results[t.key], cache.get("vibes", t.key), state, buckets, overwrite)
+                plans[t.key] = plan_track(t, results[t.key], cache.get("vibes", t.key), state, buckets, overwrite,
+                                           role_of(cache, t.key, cache.get("decisions", t.key), role_ids))
         return config, cache, tracks, plans
 
     def preview(self, keys: list[str]) -> dict:
@@ -299,6 +318,27 @@ def _job_vibes(app: App, config, cache, limit, step, stop):
     return {"tracks": len(done), "notes": msgs}
 
 
+def _job_suggest(app: App, config, cache, limit, step, stop):
+    from .suggest import suggest
+    from .tagger import results_for
+
+    tracks = app.tracks(config, cache)
+    app.job["message"] = "Listening to example songs, then choosing a bin for each genre..."
+    return suggest(tracks, results_for(tracks, cache, config), config, cache, on_step=step, should_stop=stop)
+
+
+def _job_roles(app: App, config, cache, limit, step, stop):
+    from .roles import run_roles
+    from .tagger import results_for
+
+    tracks = app.tracks(config, cache)
+
+    def say(text: str) -> None:
+        app.job.update(message=text, done=0, total=0)
+
+    return run_roles(tracks, results_for(tracks, cache, config), config, cache, limit, step, stop, say)
+
+
 def _job_playlists(app: App, config, cache, limit, step, stop):
     from .cli import make_playlists
 
@@ -311,7 +351,7 @@ def _job_rescan(app: App, config, cache, limit, step, stop):
     return {"tracks": len(tracks)}
 
 
-JOBS = {"tag": _job_tag, "audit": _job_audit, "vibes": _job_vibes, "playlists": _job_playlists, "rescan": _job_rescan}
+JOBS = {"tag": _job_tag, "audit": _job_audit, "vibes": _job_vibes, "suggest": _job_suggest, "roles": _job_roles, "playlists": _job_playlists, "rescan": _job_rescan}
 
 
 def add_to_buckets(path: Path, genre: str, bucket: str | None, ignore: bool = False) -> None:

@@ -1,0 +1,34 @@
+# Set roles: what a track does for you in a set. `crate app` > "Set roles" asks Gemini to give every
+# track one main role (plus up to two it could also play), using how the whole song sounds compared
+# with the rest of its genre. The text below goes into the prompt word for word: edit it to match
+# how you DJ. The role is saved in Comments as a hashtag, e.g. #role-opener.
+
+[[role]]
+id = "opener"
+name = "Opener"
+about = "Opens a set. Sets the mood without spending energy: inviting, patient, often a long or sparse intro, gentle groove, room to build after it."
+
+[[role]]
+id = "booster"
+name = "Momentum booster"
+about = "Raises the energy from where the floor is. Builds, drops or a strong hook that lifts a groove a clear step up, without being the biggest moment of the night."
+
+[[role]]
+id = "maintainer"
+name = "Maintainer"
+about = "Holds the energy level. Steady groove from start to finish, few surprises, easy to blend in and out, keeps people dancing without pushing them up or down."
+
+[[role]]
+id = "reset"
+name = "Energy reset"
+about = "Brings the room down from a high point and lets people breathe: slower, softer, more emotional or spacious, while still holding attention."
+
+[[role]]
+id = "peak"
+name = "Peak energy"
+about = "The highest point of a set. Anthem, singalong or maximum impact: the song people lose it to. Only a minority of any library."
+
+[[role]]
+id = "pivot"
+name = "Pivot"
+about = "Lets you change direction completely: a new genre, tempo, era or mood. Blends two worlds, changes tempo or style inside the song, or is so recognisable or striking that it resets expectations in seconds."

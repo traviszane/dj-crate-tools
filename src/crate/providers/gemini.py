@@ -29,7 +29,7 @@ def complete(prompt: str, *, config: Any, prompt_name: str, schema: dict | None 
     client = genai.Client(api_key=api_key)
     try:
         response = client.models.generate_content(
-            model=config.model,
+            model=config.model_for(prompt_name),
             contents=prompt,
             config=types.GenerateContentConfig(**settings),
         )

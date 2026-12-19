@@ -16,6 +16,23 @@ def hashtag(text: str, prefix: str = "") -> str:
     return f"#{prefix}{slug}" if slug else ""
 
 
+# The styles offered as one-click filters in the app and as Rekordbox playlists.
+MAIN_STYLES = {
+    "house": "House", "techno": "Techno", "trance": "Trance", "disco": "Disco", "funk": "Funk", "soul": "Soul",
+    "r-and-b": "R&B", "hip-hop": "Hip-Hop", "pop": "Pop", "k-pop": "K-Pop", "j-pop": "J-Pop",
+    "indie": "Indie", "rock": "Rock", "jazz": "Jazz",
+}
+
+
+def has_style(tags: list[str], style: str) -> bool:
+    """A style covers its subgenres: "disco" includes #nu-disco. Same rule as hasStyle() in the app."""
+    return any(f"-{style}-" in f"-{t.lstrip('#')}-" for t in tags) or (style == "r-and-b" and "#rnb" in tags)
+
+
+def decade(year: int) -> str:
+    return "" if not year else "Before 1970" if year < 1970 else f"{year // 10 * 10}s"
+
+
 @dataclass
 class BucketResult:
     bucket: str = ""
@@ -28,12 +45,18 @@ class Buckets:
     def __init__(self, settings: dict):
         self.names: list[str] = []
         self.lookup: dict[str, str] = {}
+        self.family: dict[str, str] = {}  # bin -> the bin it competes together with
         for b in settings.get("bucket", []):
             self.names.append(b["name"])
+            self.family[b["name"]] = b.get("family") or b["name"]
             self.lookup.setdefault(fold(b["name"]), b["name"])
             for g in b.get("genres", []):
                 self.lookup.setdefault(fold(g), b["name"])
         self.ignore = {fold(t) for t in settings.get("ignore", {}).get("tags", [])}
+        h = settings.get("holiday", {})
+        self.holiday_bucket = h.get("bucket", "") if h.get("enabled") and h.get("bucket") in self.names else ""
+        self._holiday = {k: [fold(w) for w in h.get(k, [])] for k in ("words", "except")}
+        self._holiday_songs = {fold(s) for s in h.get("songs", [])}
         self.throwbacks = settings.get("throwbacks", {})
 
     def classify(self, weighted_tags: list[tuple[str, float]], year: int = 0) -> BucketResult:
@@ -53,13 +76,34 @@ class Buckets:
             else:
                 res.unmapped.append(tag)
         if res.weights:
-            top = max(res.weights.values())
-            res.bucket = next(n for n in self.names if res.weights.get(n) == top)
+            totals: dict[str, float] = {}
+            for name, w in res.weights.items():
+                totals[self.family[name]] = totals.get(self.family[name], 0) + w
+            best = max(totals.values())
+            winner = next(self.family[n] for n in self.names if totals.get(self.family[n]) == best)
+            own = {n: w for n, w in res.weights.items() if self.family[n] == winner}
+            top = max(own.values())
+            res.bucket = next(n for n in self.names if own.get(n) == top)
         tb = self.throwbacks
         if (res.bucket and tb.get("enabled") and year and year < int(tb.get("year_before", 0))
                 and res.bucket in tb.get("from_buckets", [])):
             res.bucket = tb.get("bucket", res.bucket)
         return res
+
+    def is_holiday(self, artist: str, title: str, album: str = "", tags: list[str] = ()) -> bool:
+        """A holiday song by its lookup genres, its title or album, or the owner's song list."""
+        if not self.holiday_bucket:
+            return False
+        if any(self.lookup.get(fold(t)) == self.holiday_bucket for t in tags):
+            return True
+        name, text = fold(title), f" {fold(title)} | {fold(album)} "
+
+        def has(word: str) -> bool:
+            return f" {word} " in text if word.isascii() else word in text  # no spaces in Japanese
+
+        if any(map(has, self._holiday["except"])):
+            return False
+        return any(map(has, self._holiday["words"])) or f"{fold(artist)} {name}" in self._holiday_songs
 
     def is_bucket(self, genre: str) -> bool:
         return genre in self.names

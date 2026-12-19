@@ -156,7 +156,7 @@ def analyze(t: Track, found: dict, config, buckets: Buckets, errors: list[str] |
         # What the track would get if you accept the match in the review app.
         considered = {k: v for k, v in found.items() if v and v.get("score", 0) >= lo}
         result["if_accepted"] = _evidence(t, considered)
-    return result | bucketing(result["genre_inputs"], result["bucket_year"], buckets, config)
+    return result | bucketing(result["genre_inputs"], result["bucket_year"], buckets, config, t)
 
 
 def _evidence(t: Track, sources: dict) -> dict:
@@ -174,7 +174,7 @@ def _evidence(t: Track, sources: dict) -> dict:
     }
 
 
-def bucketing(genre_inputs, year: int, buckets: Buckets, config) -> dict:
+def bucketing(genre_inputs, year: int, buckets: Buckets, config, t: Track | None = None) -> dict:
     """Bucket, unmapped genres and genre hashtags from stored genre evidence. Cheap, so it is
     recomputed whenever results are read: edits to buckets.toml apply without new lookups."""
     b = buckets.classify([(g, float(w)) for g, w in genre_inputs], year)
@@ -184,6 +184,8 @@ def bucketing(genre_inputs, year: int, buckets: Buckets, config) -> dict:
         h = hashtag(g)
         if h and not buckets.is_bucket(g) and h not in genre_tags:
             genre_tags.append(h)
+    if t is not None and buckets.is_holiday(t.artist, t.title, t.album, b.mapped):
+        b.bucket = buckets.holiday_bucket
     return {"bucket": b.bucket, "bucket_weights": b.weights, "unmapped": b.unmapped,
             "genre_tags": genre_tags[:max_tags]}
 
@@ -214,7 +216,7 @@ def process(tracks: list[Track], config, cache: Cache, http, limit: int | None =
     return done
 
 
-DECISION_FIELDS = {"match", "bucket", "country", "language", "skip", "fix_tags"}
+DECISION_FIELDS = {"match", "bucket", "country", "language", "skip", "fix_tags", "role"}
 
 
 def apply_decision(result: dict, decision: dict | None) -> dict:
@@ -257,7 +259,7 @@ def results_for(tracks: list[Track], cache: Cache, config=None) -> dict[str, dic
             if decision and decision.get("match") == "accept" and r.get("if_accepted"):
                 r = r | r["if_accepted"]  # use the candidate's genres, label, year and origin
             if buckets is not None and "genre_inputs" in r:
-                r = r | bucketing(r["genre_inputs"], r.get("bucket_year", 0), buckets, config)
+                r = r | bucketing(r["genre_inputs"], r.get("bucket_year", 0), buckets, config, t)
             if config is not None:
                 r = apply_decision(r, decision)
             out[t.key] = r
@@ -285,7 +287,7 @@ def merge_comments(existing: str, ours_before: list[str], ours_now: list[str]) -
 
 
 def plan_track(t: Track, result: dict, vibe: dict | None, state: dict, buckets: Buckets,
-               overwrite: set[str]) -> dict:
+               overwrite: set[str], role: dict | None = None) -> dict:
     """Return {"set": {field: value}, "kept": {field: (yours, ours)}, "tags": [...]}."""
     prev = state.get("written", {})
     origin = final_origin(result, vibe)
@@ -298,6 +300,8 @@ def plan_track(t: Track, result: dict, vibe: dict | None, state: dict, buckets: 
     tags = original + list(result.get("genre_tags", [])) + origin.hashtags()
     if vibe:
         tags += [hashtag(v) for v in vibe.get("vibes", []) if hashtag(v)]
+    if role and role.get("confidence") != "low":  # guesses are shown in the app, never written
+        tags += [hashtag(r, "role-") for r in [role["role"], *role.get("also", [])]]
     tags = list(dict.fromkeys(tags))
     plan: dict = {"set": {}, "kept": {}, "tags": tags, "origin": origin.to_dict(), "original_genre_tags": original}
     if result.get("skip"):

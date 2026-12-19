@@ -9,7 +9,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .library import Track
+from .buckets import MAIN_STYLES, decade, has_style
+from .library import Track, import_batch
 from .origin import COUNTRY_NAMES, LANGUAGE_NAMES
 
 OWN_PLAYLIST_PREFIX = "crate/"
@@ -31,6 +32,23 @@ def build_groups(tracks: list[Track], info: dict[str, dict], config, upgrade_key
 
     groups["To Sort"] = [t.key for t in tracks if not filed(t)]
     groups["Genres"] = {b: [t.key for t in tracks if info.get(t.key, {}).get("bucket") == b] for b in bucket_names}
+    groups["By Style"] = {name: keys for style, name in MAIN_STYLES.items()
+                          if (keys := [t.key for t in tracks if has_style(info.get(t.key, {}).get("styles", []), style)])}
+    names = {r["id"]: r["name"] for r in config.settings("roles").get("role", [])}
+    given = {t.key: r for t in tracks if (r := info.get(t.key, {}).get("role"))}
+    groups["By Set Role"] = {name: [k for k, r in given.items() if r["role"] == rid and r["confidence"] != "low"]
+                             for rid, name in names.items()}
+    groups["By Set Role"]["Not sure yet"] = [k for k, r in given.items() if r["confidence"] == "low"]
+    decades: dict[str, list[str]] = {}
+    for t in tracks:
+        if d := decade(info.get(t.key, {}).get("year") or t.year):
+            decades.setdefault(d, []).append(t.key)
+    groups["By Decade"] = dict(sorted(decades.items(), key=lambda kv: (kv[0][0] != "B", kv[0]), reverse=True))
+    batches: dict[str, list[str]] = {}
+    for t in tracks:
+        if batch := import_batch(t.path, config.folders())[0]:  # "2026-04-21": sorts by date
+            batches.setdefault(batch, []).append(t.key)
+    groups["By Import Date"] = dict(sorted(batches.items(), reverse=True))
     groups["HQ Upgrade List"] = [t.key for t in tracks if t.key in upgrade_keys]
     groups["Needs Review"] = [t.key for t in tracks if info.get(t.key, {}).get("status") == "needs_review"
                               or (info.get(t.key) and not info[t.key].get("bucket") and info[t.key].get("unmapped"))]

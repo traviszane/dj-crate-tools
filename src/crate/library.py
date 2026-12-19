@@ -363,6 +363,33 @@ def is_rekordbox_sample(t: Track) -> bool:
         (t.artist or "").strip().lower() == "rekordbox" and (t.genre or "").strip().lower() == "loop samples")
 
 
+_DATE = re.compile(r"(?<!\d)(\d{4}|\d{1,2})[_\-. ](\d{1,2})[_\-. ](\d{4}|\d{2})(?!\d)")
+
+
+def import_batch(path: str, folders: dict[str, Path]) -> tuple[str, str]:
+    """(sort key, label) of the import a file belongs to, from the folder directly inside the
+    library folder: "Import 4_21_26" -> ("2026-04-21", "Apr 21, 2026"). Deeper folders never
+    count. A folder without a date keeps its name; ("", "") when there is no such folder."""
+    from datetime import date
+
+    p = _norm_path(path)
+    for root in folders.values():
+        base = _norm_path(str(root)) + "/"
+        if not p.startswith(base) or "/" not in p[len(base):]:
+            continue
+        name = p[len(base):].split("/")[0]
+        if m := _DATE.search(name):
+            a, b, c = (int(x) for x in m.groups())
+            y, mo, d = (a, b, c) if a > 31 else (c + 2000 if c < 100 else c, a, b)  # else US order
+            try:
+                day = date(y, mo, d)
+                return day.isoformat(), f"{day:%b} {day.day}, {day.year}"
+            except ValueError:
+                pass
+        return name, name
+    return "", ""
+
+
 def _norm_path(p: str) -> str:
     import unicodedata
 
