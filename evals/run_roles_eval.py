@@ -30,7 +30,7 @@ def main() -> int:
     ap.add_argument("--times", type=int, default=1, help="ask more than once, to see if answers hold")
     ap.add_argument("--holdout", action="store_true", help="songs kept aside: never tune the prompt on these")
     ap.add_argument("--write-prompt", help="write the whole set as one prompt file for an agent to answer, then stop")
-    ap.add_argument("--answers", help="score an agent's answer file (from --write-prompt) instead of asking Gemini")
+    ap.add_argument("--answers", nargs="+", help="score an agent's answer files (from --write-prompt), one per independent pass, instead of asking Gemini")
     ap.add_argument("--no-sound", action="store_true", help="leave out the measurements, to compare")
     args = ap.parse_args()
     config = load_config()
@@ -64,8 +64,9 @@ def main() -> int:
         from crate.roles import decide_role, read_scores, role_list
 
         order = [r["id"] for r in role_list(config)]
-        got = read_scores(json.loads(Path(args.answers).read_text()), items, order)
-        runs.append({picked[int(i)][1].key: decide_role([a], order) for i, a in got.items()})
+        passes = [read_scores(json.loads(Path(f).read_text()), items, order) for f in args.answers]
+        runs.append({picked[int(b["id"])][1].key: decide_role(got, order) for b in items
+                     if (got := [p[b["id"]] for p in passes if b["id"] in p])})
         args.times = 0
     for _ in range(args.times):
         got = {}

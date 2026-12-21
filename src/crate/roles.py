@@ -300,8 +300,10 @@ def export_handoff(tracks, results: dict, config, cache, batches: int = 1, size:
     return made
 
 
-def import_handoff(config, cache, by: str = "agent") -> dict:
-    """Save every answered batch. Only clear wins count; the rest go under "Not sure yet". Answers are checked against the schema and the batch's own ids;
+def import_handoff(config, cache, by: str = "agent", tested: bool = False) -> dict:
+    """Save every answered batch. Only clear wins on songs the agent knows count; the rest go
+    under "Not sure yet". `tested` (the model scored 90%+ on evals/run_roles_eval.py) also trusts its
+    close calls on songs it knows. Answers are checked against the schema and the batch's own ids;
     each batch file is removed once it is saved."""
     import jsonschema
 
@@ -323,7 +325,8 @@ def import_handoff(config, cache, by: str = "agent") -> dict:
         for item in req["items"]:
             if item["id"] in got:
                 role = decide_role([got[item["id"]]], order) | {"by": by}
-                if role["confidence"] == "medium":  # one pass only: in a blind test these were right 70% of the time
+                # With names hidden, even clear wins were right only 66% of the time (35/53).
+                if not got[item["id"]]["known"] or (role["confidence"] == "medium" and not tested):
                     role["confidence"] = "low"
                 cache.set("roles", req["keys"][int(item["id"])], role)
                 saved += 1

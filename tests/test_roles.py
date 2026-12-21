@@ -130,3 +130,25 @@ def test_an_agent_can_answer_batches_from_the_end_of_the_queue(config, cache, mo
     out = rl.import_handoff(config, cache, by="claude")
     assert out["saved"] == 2 and out["open"] == 1 and len(out["problems"]) == 1
     assert cache.get("roles", "t3") | {} == {"role": "opener", "also": [], "confidence": "high", "reason": "slow start", "by": "claude"}
+
+
+def test_agent_guesses_on_unknown_songs_are_never_trusted(config, cache):
+    folder = rl._handoff_dir(config)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "x.request.json").write_text(json.dumps({"keys": ["a"], "items": [{"id": "0"}]}))
+    scores = [{"role": r, "score": 9 if r == "opener" else 0} for r in ORDER]
+    (folder / "x.answer.json").write_text(json.dumps({"tracks": [{"id": "0", "known": False, "reason": "r", "scores": scores}]}))
+    rl.import_handoff(config, cache, tested=True)
+    assert cache.get("roles", "a")["confidence"] == "low"
+
+
+def test_tested_agent_keeps_close_calls_only_on_songs_it_knows(config, cache):
+    folder = rl._handoff_dir(config)
+    scores = [{"role": r, "score": {"opener": 8, "maintainer": 7}.get(r, 1)} for r in ORDER]
+    for tested, expected in ((False, ["low", "low"]), (True, ["medium", "low"])):
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "x.request.json").write_text(json.dumps({"keys": ["a", "b"], "items": [{"id": "0"}, {"id": "1"}]}))
+        (folder / "x.answer.json").write_text(json.dumps({"tracks": [
+            {"id": str(i), "known": i == 0, "reason": "r", "scores": scores} for i in range(2)]}))
+        rl.import_handoff(config, cache, tested=tested)
+        assert [cache.get("roles", k)["confidence"] for k in "ab"] == expected

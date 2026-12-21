@@ -286,7 +286,7 @@ def cmd_roles_handoff(args, config, cache) -> int:
     from .tagger import results_for
 
     if args.action == "import":
-        out = import_handoff(config, cache, by=args.by)
+        out = import_handoff(config, cache, by=args.by, tested=args.tested)
         _say(f"Saved roles for {out['saved']} song(s). {out['open']} batch(es) still waiting for an answer.")
         for p in out["problems"]:
             _say("  " + p)
@@ -361,6 +361,8 @@ def build_parser() -> argparse.ArgumentParser:
     rh.add_argument("--batches", type=int, default=1, help="export: how many batches to write")
     rh.add_argument("--size", type=int, default=40, help="export: songs per batch")
     rh.add_argument("--by", default="agent", help="import: who answered, saved with each role")
+    rh.add_argument("--tested", action="store_true",
+                    help="import: this model scored 90%%+ on evals/run_roles_eval.py, so trust close calls on songs it knows")
     rh.set_defaults(fn=cmd_roles_handoff)
 
     st = sub.add_parser("status", help="What is cached, today's Gemini usage, which keys are set (not their values)")
