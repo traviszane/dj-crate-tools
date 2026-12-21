@@ -39,6 +39,28 @@ def _names(credit: list) -> str:
 
 # --- MusicBrainz ---------------------------------------------------------------------------
 
+def first_year(want, recs: list[dict]) -> int:
+    """The earliest release among recordings that are clearly this song. MusicBrainz lists reissues
+    and bootlegs as recordings of their own, so the best match alone can be decades late. A remix
+    only matches its own remix, so it keeps its own year."""
+    years = []
+    for r in recs:
+        y = (r.get("first-release-date") or "")[:4]
+        if y.isdigit() and int(y) > 1900 and score(want, parse(_names(r.get("artist-credit")), r.get("title", ""))) >= 0.93:
+            years.append(int(y))
+    return min(years, default=0)
+
+
+def saved_search(cache, artist: str, title: str, mix: str = "") -> dict:
+    """What the MusicBrainz search already said about this song, from the cache only (no request)."""
+    from .http import cache_key
+
+    want = parse(artist, title, mix)
+    q = f'recording:"{_q(want.title)}"'
+    if want.artist:
+        q += f' AND artist:"{_q(primary_artist(artist))}"'
+    return cache.get("mb", cache_key(f"{MB}/recording", {"query": q, "fmt": "json", "limit": 5})) or {}
+
 def musicbrainz(http, artist: str, title: str, mix: str = "", isrc: str = "") -> dict | None:
     """Best recording for artist/title (or ISRC), with genres, tags, ISRCs, first release
     year/country, work language and artist country."""
@@ -63,6 +85,7 @@ def musicbrainz(http, artist: str, title: str, mix: str = "", isrc: str = "") ->
             s = max(s, 0.95)  # the ISRC identifies the recording; the name check only ranks
         if s > best_score:
             best, best_score = r, s
+    original = first_year(want, recs)
     if not best:
         return None
     rec = http.get_json(
@@ -103,7 +126,7 @@ def musicbrainz(http, artist: str, title: str, mix: str = "", isrc: str = "") ->
         "genres": genres,
         "tags": tags,
         "isrcs": rec.get("isrcs", []) or [],
-        "year": int(first[:4]) if first[:4].isdigit() else 0,
+        "year": min((y for y in (int(first[:4]) if first[:4].isdigit() else 0, original) if y), default=0),
         "release_country": next((r.get("country") for r in releases if r.get("country")), ""),
         "languages": languages,
         "artist_country": artist_country,

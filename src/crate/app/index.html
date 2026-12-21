@@ -155,6 +155,21 @@
   .help h3 { margin-top: 18px; }
   .help p, .help li { color: var(--muted); max-width: 760px; }
   .warnbox { border-left: 3px solid var(--warn); background: color-mix(in oklab, var(--warn) 10%, transparent); padding: 10px 12px; border-radius: 0 8px 8px 0; margin-bottom: 14px; }
+  .ask { display: flex; gap: 8px; align-items: stretch; flex-wrap: wrap; }
+  .ask textarea { flex: 1 1 420px; min-height: 62px; resize: vertical; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .ask input { flex: 1 1 320px; font: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; }
+  #setForm .pick input[type=number] { width: 76px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); }
+  .leg { border-left: 2px solid var(--line); padding-left: 12px; margin: 0 0 10px; }
+  .curve { width: 100%; height: 110px; display: block; margin: 8px 0; }
+  .setrow td { vertical-align: middle; }
+  .setrow .btn { padding: 4px 8px; }
+  .setrow.locked td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+  .mv-smooth, .mv-fine { color: var(--ok); } .mv-careful { color: var(--warn); } .mv-cut { color: var(--bad); }
+  .meter { display: inline-block; width: 46px; height: 6px; border-radius: 3px; background: var(--card-2); overflow: hidden; vertical-align: middle; margin-right: 6px; }
+  .meter b { display: block; height: 100%; background: var(--accent); }
+  .acts { display: flex; gap: 4px; }
+  #tab-sets summary { cursor: pointer; }
+  .busy { opacity: .5; pointer-events: none; }
   @media (max-width: 760px) { th.hide-sm, td.hide-sm { display: none; } header { padding: 10px 12px; } main { padding: 12px 12px 120px; } }
 </style>
 </head>
@@ -163,6 +178,7 @@
   <div class="logo">OC<b>DJ</b></div>
   <nav class="tabs" role="tablist">
     <button class="tab" data-tab="library" aria-selected="true">Library</button>
+    <button class="tab" data-tab="sets" aria-selected="false">Build a set</button>
     <button class="tab" data-tab="genres" aria-selected="false">Unmapped genres <span id="unmappedCount" class="muted"></span></button>
     <button class="tab" data-tab="help" aria-selected="false">How it works</button>
   </nav>
@@ -231,6 +247,20 @@
     <div class="pager"><span id="pageInfo"></span><button class="btn" id="prev">&larr;</button><button class="btn" id="next">&rarr;</button></div>
   </section>
 
+  <section id="tab-sets" hidden>
+    <div id="setReady"></div>
+    <div class="panel">
+      <span class="label">Describe the set</span>
+      <div class="ask" style="margin-top:8px">
+        <textarea id="setText" maxlength="1500" aria-label="Describe the set" placeholder="90-minute rooftop sunset set, melodic house into disco, no big anthems until the end"></textarea>
+        <button class="btn primary" data-set="read">Build it</button>
+      </div>
+      <p class="note">Or click what you want below. It only ever uses songs you own.</p>
+    </div>
+    <div id="setForm"></div>
+    <div id="setOut"></div>
+  </section>
+
   <section id="tab-genres" hidden>
     <p class="note">Genres and tags that didn&rsquo;t match any bin, with how many tracks have them. Pick a bin to add the genre to <code>buckets.toml</code>, or Ignore if it isn&rsquo;t a genre. Changes apply right away, with no new lookups.</p>
     <div class="filters">
@@ -254,6 +284,8 @@
     <p>Click a choice in <b>Imported</b>, <b>Genre</b>, <b>Style</b> or <b>Released</b>, and combine them: Pop + 1980s is old pop, Pop + 2020s is new pop. <b>Imported</b> comes from the folder directly inside your DJ Library, such as <code>Import 4_21_26</code>; folders inside that don&rsquo;t count. Search is for finding one song, artist or album.</p>
     <h3>Set roles</h3>
     <p><b>Set roles</b> gives each looked-up song one job in a set: opener, momentum booster, maintainer, energy reset, peak or pivot. OCDJ measures the whole song on this Mac, compares it with songs in the same bin, and asks Gemini twice. When the answers aren&rsquo;t clear, the song goes under <b>Not sure yet</b> and nothing is written. Correct one in its panel, or several at once with Set role: your choice always wins, and OCDJ shows your corrections to the AI so it learns your taste. Change what each role means in <code>roles.toml</code>.</p>
+    <h3>Build a set</h3>
+    <p>Type what you want or click the choices, and OCDJ plans a running order from songs you own. It sets the energy curve, gives each spot a set role, asks Gemini how well songs suit the mood, then orders them so tempo and key mix. Lock the songs you like, <b>Swap</b> one for the next best fit, or type a change such as &ldquo;make the middle harder&rdquo;. <b>Send to Rekordbox</b> makes a playlist in that order. BPM and key come from Rekordbox once it has analyzed a song, else OCDJ measures them, which is right most of the time but not always. It can&rsquo;t hear clashing vocals or explicit lyrics, so play it through first.</p>
     <h3>What gets written</h3>
     <ul>
       <li><b>Genre</b> becomes one bin. The old genre is kept in Comments as a hashtag. A bin you set yourself is never replaced.</li>
@@ -566,6 +598,174 @@ function job(j) {
   $("stopJob").hidden = !running;
   if (running && !polling) polling = setInterval(pollJob, 1500);
 }
+// --- Build a set -------------------------------------------------------------------------------
+const SET = { opt: null, brief: null, songs: [], out: null, locked: new Set(), avoid: new Set(), seed: 0, swap: null, busy: "" };
+const ROLE_SHORT = (id) => (SET.opt.roles[id] || id || "");
+const genreLabel = (g) => (SET.opt.genres.find(([k]) => k === g) || [, g])[1].replace(/-/g, " ");
+async function openSets() {
+  if (!SET.opt) $("setForm").innerHTML = `<div class="panel muted">Getting your songs ready&hellip;</div>`;
+  SET.opt = await api("/api/set/options", {});
+  if (!SET.brief) SET.brief = SET.opt.brief;
+  const o = SET.opt, left = o.total - o.ready;
+  $("setReady").innerHTML = left > o.total * 0.08
+    ? `<div class="warnbox">${o.ready.toLocaleString()} of ${o.total.toLocaleString()} songs are ready. Sets need each song&rsquo;s BPM, key and energy, which OCDJ measures on this Mac. <button class="btn" data-job="beatkey">Measure the rest</button></div>` : "";
+  setForm(); setOut();
+}
+function setForm() {
+  const b = SET.brief, o = SET.opt;
+  const pill = (act, v, label, on, title) => `<button class="pill" data-set="${act}" data-v="${esc(v)}" aria-pressed="${!!on}" title="${esc(title || "")}">${esc(label)}</button>`;
+  const row = (label, html) => `<div class="pick"><span class="label">${label}</span>${html}</div>`;
+  const legs = b.legs.map((leg, i) => {
+    const main = o.genres.slice(0, o.main), more = o.genres.slice(o.main);
+    const extra = leg.genres.filter((g) => !main.some(([k]) => k === g));
+    return `<div class="leg" data-leg="${i}">` + row(i ? "Then" : b.legs.length > 1 ? "Start with" : "Genre",
+      pill("genre", "", "Anything", !leg.genres.length) + [...main, ...extra.map((g) => [g, genreLabel(g)])].map(([g, n]) => pill("genre", g, n, leg.genres.includes(g))).join("") +
+      `<select data-set="moregenre" aria-label="More styles"><option value="">More styles&hellip;</option>${more.map(([g]) => `<option value="${esc(g)}">${esc(genreLabel(g))}</option>`).join("")}</select>` +
+      (b.legs.length > 1 ? `<button class="btn" data-set="dropleg">Remove</button>` : "")) +
+      row("Released", pill("decade", "", "Any", !leg.decades.length) + o.decades.map((d) => pill("decade", d, d, leg.decades.includes(d))).join("")) + `</div>`;
+  }).join("");
+  const legText = b.legs.map((l) => [...l.genres.map(genreLabel), ...l.decades].join(", ") || "any genre").join(" → ");
+  const name = (list, id) => (list.find((x) => x.id === id) || {}).name;
+  const fine = b.energy || b.peaks !== "any" || b.known !== "any" || b.pace || b.bpm_min || b.bpm_max;
+  $("setForm").innerHTML = `<details class="panel" id="setChoices" ${SET.formOpen ?? !SET.songs.length ? "open" : ""}><summary><b>Choices</b> <span class="muted">${esc([`${b.minutes} min`, name(o.shapes, b.shape), name(o.places, b.place), legText].filter(Boolean).join(" · "))}</span></summary><div style="margin-top:12px">` +
+    row("Length", [30, 60, 90, 120, 180, 240].map((m) => pill("minutes", m, m < 60 ? `${m} min` : `${m / 60} hr`, b.minutes === m)).join("") + `<input type="number" min="10" max="480" step="5" data-set="minutesbox" aria-label="Minutes" value="${b.minutes}"> <span class="muted">minutes</span>`) +
+    row("Shape", o.shapes.map((s) => pill("shape", s.id, s.name, b.shape === s.id, s.about)).join("")) +
+    row("Place", pill("place", "", "Any", !b.place) + o.places.map((s) => pill("place", s.id, s.name, b.place === s.id, s.about)).join("")) +
+    legs + `<div style="margin:0 0 10px"><button class="btn" data-set="addleg" ${b.legs.length > 4 ? "disabled" : ""}>+ Move into another genre</button></div>` +
+    `<details id="setFine" ${SET.fineOpen ?? fine ? "open" : ""} style="margin-bottom:10px"><summary>More choices: energy, anthems, mixing, BPM</summary><div style="margin-top:10px">` +
+    row("Energy", [[-2, "Softer"], [0, "Normal"], [2, "Harder"]].map(([v, n]) => pill("energy", v, n, Math.sign(b.energy) === Math.sign(v))).join("")) +
+    row("Anthems", [["any", "Where they fit"], ["end", "Save for the end"], ["none", "None"]].map(([v, n]) => pill("peaks", v, n, b.peaks === v)).join("")) +
+    row("Songs", [["any", "Mix"], ["hits", "Ones people know"], ["deep", "Deep cuts"]].map(([v, n]) => pill("known", v, n, b.known === v)).join("")) +
+    row("Mixing", [["", "Automatic"], ["quick", "Quick changes"], ["normal", "Normal"], ["long", "Long blends"]].map(([v, n]) => pill("pace", v, n, b.pace === v)).join("")) +
+    row("BPM", `<input type="number" min="0" max="200" data-set="bpm_min" aria-label="Lowest BPM" value="${b.bpm_min || ""}" placeholder="any"> <span class="muted">to</span> <input type="number" min="0" max="200" data-set="bpm_max" aria-label="Highest BPM" value="${b.bpm_max || ""}" placeholder="any">`) + `</div></details>` +
+    (b.vibe ? `<p class="note"><b>Mood:</b> ${esc(b.vibe)} <button class="btn" data-set="clearvibe" style="padding:2px 8px">Clear</button></p>` : "") +
+    (b.avoid.length || b.avoid_artists.length ? `<p class="note"><b>Leaving out:</b> ${esc([...b.avoid.map(genreLabel), ...b.avoid_artists].join(", "))}</p>` : "") +
+    (b.include.length ? `<p class="note"><b>Must include:</b> ${esc(b.include.join(", "))}</p>` : "") +
+    `<button class="btn primary" data-set="build">${SET.songs.length ? "Rebuild with these choices" : "Build the set"}</button></div></details>`;
+  $("setChoices").addEventListener("toggle", (e) => { SET.formOpen = e.target.open; });
+  $("setFine").addEventListener("toggle", (e) => { e.stopPropagation(); SET.fineOpen = e.target.open; });
+}
+function setCurve(songs) {
+  const n = songs.length; if (n < 2) return "";
+  const x = (i) => 8 + (i / (n - 1)) * 984, y = (e) => 102 - e * 0.94;
+  const line = (f) => songs.map((s, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(f(s)).toFixed(1)}`).join("");
+  return `<svg class="curve" viewBox="0 0 1000 110" preserveAspectRatio="none" role="img" aria-label="Energy from the first song to the last">
+    <path d="${line((s) => s.target ?? s.energy)}" fill="none" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="5 5" vector-effect="non-scaling-stroke"/>
+    <path d="${line((s) => s.energy)}" fill="none" stroke="var(--accent)" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>
+    <p class="note" style="margin-top:0">Solid: this set&rsquo;s energy. Dashed: the shape you asked for.</p>`;
+}
+function setOut() {
+  const o = SET.out; $("setOut").classList.toggle("busy", !!SET.busy); $("setForm").classList.toggle("busy", !!SET.busy);
+  if (SET.busy) { $("setOut").innerHTML = `<div class="panel">${esc(SET.busy)}</div>`; return; }
+  if (!o) { $("setOut").innerHTML = ""; return; }
+  const clock = (m) => `${Math.floor(m / 60)}:${String(Math.floor(m % 60)).padStart(2, "0")}`;
+  const move = (m) => (m ? `<span class="mv-${m.grade}">${{ smooth: "Smooth", fine: "Fine", careful: "Careful", cut: "Hard cut" }[m.grade]}</span><div class="muted" style="font-size:12px">${esc(m.tempo)}, ${esc(m.keys)}</div>` : '<span class="muted">—</span>');
+  const rows = o.songs.map((s, i) => `<tr class="setrow ${SET.locked.has(s.key) ? "locked" : ""}" data-i="${i}">
+    <td class="mono muted">${clock(s.at)}</td>
+    <td class="t"><b>${esc(s.title)}</b><div class="a">${esc(s.artist || "Unknown artist")}${s.year ? ` &middot; ${s.year}` : ""}</div></td>
+    <td class="mono">${Number(s.bpm).toFixed(s.bpm % 1 ? 1 : 0)}</td><td class="mono">${esc(s.camelot || "?")}</td>
+    <td>${move(s.move)}</td>
+    <td class="hide-sm"><span class="meter"><b style="width:${s.energy}%"></b></span>${s.energy}</td>
+    <td class="hide-sm">${esc(ROLE_SHORT(s.role))}${s.role_from === "sound" ? ' <span class="muted">(a guess)</span>' : ""}</td>
+    <td class="hide-sm">${esc(s.bin)}${["Likely transcode", "Low bitrate"].includes(s.grade) ? ' <span class="badge g-bad">Low quality</span>' : ""}</td>
+    <td><div class="acts"><button class="btn" data-set="lock" aria-pressed="${SET.locked.has(s.key)}" title="Keep this song here when you rebuild">${SET.locked.has(s.key) ? "Locked" : "Lock"}</button>
+      <button class="btn" data-set="swap">Swap</button><button class="btn" data-set="up" aria-label="Move up" ${i ? "" : "disabled"}>&uarr;</button><button class="btn" data-set="down" aria-label="Move down" ${i < o.songs.length - 1 ? "" : "disabled"}>&darr;</button>
+      <button class="btn" data-set="remove" title="Take it out and don't suggest it again for this set">Remove</button></div></td></tr>` +
+    (SET.swap && SET.swap.at === i ? `<tr class="swaprow"><td></td><td colspan="8">${SET.swap.songs.length ? SET.swap.songs.map((a) => `<div class="pick"><button class="btn" data-set="use" data-v="${esc(a.key)}">Use</button> <b>${esc(a.title)}</b> <span class="muted">${esc(a.artist)} &middot; <span class="mono">${Math.round(a.bpm)} ${esc(a.camelot)}</span> &middot; energy ${a.energy} &middot; ${esc(ROLE_SHORT(a.role))} &middot; in: ${a.into ? `<span class="mv-${a.into.grade}">${a.into.grade}</span>` : "first song"}, out: ${a.out ? `<span class="mv-${a.out.grade}">${a.out.grade}</span>` : "last song"}</span></div>`).join("") : '<span class="muted">Nothing else in your library fits here.</span>'} <button class="btn" data-set="noswap">Close</button></td></tr>` : "")).join("");
+  $("setOut").innerHTML = `<div class="panel">
+    <div class="runbar"><b style="font-size:18px">${o.songs.length} songs, ${o.minutes} minutes</b><span class="muted">${o.smooth} of ${o.moves} transitions mix easily</span><span class="grow"></span>
+      <button class="btn" data-set="shuffle" title="A different version. Locked songs stay.">Try another version</button><button class="btn primary" data-set="export">Send to Rekordbox&hellip;</button></div>
+    ${setCurve(o.songs)}
+    ${(o.notes || []).map((n) => `<p class="note">${esc(n)}</p>`).join("")}
+    <div class="ask"><input id="setChange" maxlength="500" aria-label="Change the set" placeholder="Change it: &ldquo;make the middle harder&rdquo;, &ldquo;less pop&rdquo;, &ldquo;add some Robyn&rdquo;"><button class="btn" data-set="change">Change it</button></div></div>
+    <div class="tablewrap"><table><thead><tr><th class="nosort">Time</th><th class="nosort">Song</th><th class="nosort">BPM</th><th class="nosort">Key</th><th class="nosort">Into it</th><th class="nosort hide-sm">Energy</th><th class="nosort hide-sm">Set role</th><th class="nosort hide-sm">Genre</th><th class="nosort"></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+async function setWork(message, fn) {
+  if (SET.busy) return;
+  SET.busy = message; SET.swap = null; setOut();
+  try { await fn(); } catch (err) { toast(esc(err.message)); } finally { SET.busy = ""; setForm(); setOut(); }
+}
+async function buildSet() {
+  // Locked songs stay at their place in the running order.
+  const locked = {}; SET.songs.forEach((k, i) => { if (SET.locked.has(k)) locked[i] = k; });
+  SET.out = await api("/api/set/build", { brief: SET.brief, locked, avoid: [...SET.avoid], seed: SET.seed });
+  SET.formOpen = false;
+  SET.brief = { ...SET.out.brief, notes: [] }; SET.songs = SET.out.songs.map((s) => s.key);
+}
+async function recheck(keys) {
+  const r = await api("/api/set/check", { keys, brief: SET.brief });
+  SET.out = { ...SET.out, ...r }; SET.songs = keys; SET.swap = null; setOut();
+}
+$("setForm").addEventListener("change", (e) => {
+  const el = e.target.closest("[data-set]"); if (!el) return; const b = SET.brief, v = Number(el.value) || 0;
+  if (el.dataset.set === "minutesbox") b.minutes = Math.min(Math.max(v || 60, 10), 480);
+  else if (el.dataset.set === "bpm_min" || el.dataset.set === "bpm_max") b[el.dataset.set] = v;
+  else if (el.dataset.set === "moregenre" && el.value) b.legs[+el.closest("[data-leg]").dataset.leg].genres.push(el.value);
+  else return;
+  setForm();
+});
+$("tab-sets").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.id === "setChange") { e.preventDefault(); document.querySelector('[data-set="change"]').click(); }
+  if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && e.target.id === "setText") document.querySelector('[data-set="read"]').click();
+});
+$("tab-sets").addEventListener("click", async (e) => {
+  const el = e.target.closest("button[data-set]"); if (!el) return;
+  const act = el.dataset.set, v = el.dataset.v, b = SET.brief, legEl = el.closest("[data-leg]"), leg = legEl && b.legs[+legEl.dataset.leg];
+  const rowEl = el.closest("tr"), i = rowEl ? +(rowEl.dataset.i ?? SET.swap?.at) : -1, keys = [...SET.songs];
+  const flip = (list) => (!v ? [] : list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  if (act === "read") {
+    const text = $("setText").value.trim(); if (!text) return toast("Type what you want first.");
+    return setWork("Reading your request, then choosing songs. This can take a minute…", async () => {
+      const r = await api("/api/set/brief", { text }); SET.brief = r.brief; SET.locked.clear(); SET.avoid.clear(); SET.songs = []; SET.seed = 0; await buildSet();
+    });
+  }
+  if (act === "change") {
+    const text = $("setChange").value.trim(); if (!text) return;
+    return setWork("Changing the set…", async () => { const r = await api("/api/set/brief", { text, brief: b }); SET.brief = r.brief; await buildSet(); });
+  }
+  if (act === "build") return setWork("Choosing songs. This can take a minute…", buildSet);
+  if (act === "shuffle") return setWork("Trying another version…", async () => { SET.seed += 1; await buildSet(); });
+  if (act === "minutes" || act === "energy") b[act] = Number(v);
+  else if (["shape", "place", "peaks", "known", "pace"].includes(act)) b[act] = v;
+  else if (act === "genre") leg.genres = flip(leg.genres);
+  else if (act === "decade") leg.decades = flip(leg.decades);
+  else if (act === "addleg") { b.legs.push({ genres: [], decades: [], share: 1 / b.legs.length }); }
+  else if (act === "dropleg") b.legs.splice(+legEl.dataset.leg, 1);
+  else if (act === "clearvibe") b.vibe = "";
+  else if (act === "lock") { SET.locked.has(keys[i]) ? SET.locked.delete(keys[i]) : SET.locked.add(keys[i]); return setOut(); }
+  else if (act === "noswap") { SET.swap = null; return setOut(); }
+  else if (act === "export") return exportSet();
+  else {
+    el.disabled = true;
+    try {
+      if (act === "swap") { const r = await api("/api/set/swap", { keys, at: i, brief: b, avoid: [...SET.avoid] }); SET.swap = { at: i, songs: r.songs }; return setOut(); }
+      if (act === "use") { SET.locked.delete(keys[i]); keys[i] = v; SET.locked.add(v); }  // your pick stays put
+      else if (act === "remove") { SET.avoid.add(keys[i]); SET.locked.delete(keys[i]); keys.splice(i, 1); }
+      else if (act === "up" || act === "down") { const j = act === "up" ? i - 1 : i + 1; [keys[i], keys[j]] = [keys[j], keys[i]]; }
+      await recheck(keys);
+    } catch (err) { toast(esc(err.message)); el.disabled = false; }
+    return;
+  }
+  setForm();
+});
+function exportSet() {
+  const b = SET.brief, place = (SET.opt.places.find((p) => p.id === b.place) || {}).name || (SET.opt.shapes.find((s) => s.id === b.shape) || {}).name;
+  $("modalBox").innerHTML = `<h3>Send this set to Rekordbox</h3>
+    <div class="field"><label for="setName">Playlist name</label><input id="setName" maxlength="80" style="padding:8px 10px;border:1px solid var(--line);border-radius:7px;background:var(--card)" value="${esc(`${place} ${SET.out.minutes} min`)}"></div>
+    ${SET.out.not_in_rekordbox ? `<p class="note">${SET.out.not_in_rekordbox} of these songs aren&rsquo;t in Rekordbox yet. Import your folder there first, so they come in with their tags.</p>` : ""}
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="btn" id="setCancel">Cancel</button><button class="btn primary" id="setSave">Make the playlist</button></div>`;
+  $("modal").classList.add("on");
+  $("setCancel").addEventListener("click", () => $("modal").classList.remove("on"));
+  $("setSave").addEventListener("click", async () => {
+    try {
+      const r = await api("/api/set/export", { name: $("setName").value, keys: SET.songs });
+      $("modalBox").innerHTML = `<h3>&ldquo;${esc(r.name)}&rdquo; is ready</h3><ol><li>In Rekordbox: Preferences &gt; Advanced &gt; Database &gt; rekordbox xml. Choose<br><code style="word-break:break-all">${esc(r.path)}</code></li>
+        <li>In the sidebar: rekordbox xml &gt; Playlists &gt; OCDJ sets. Right-click the playlist &gt; <b>Import Playlist</b>.</li></ol><button class="btn primary" id="setCancel">Done</button>`;
+      $("setCancel").addEventListener("click", () => $("modal").classList.remove("on"));
+    } catch (err) { toast(esc(err.message)); }
+  });
+}
+
 async function pollJob() {
   const j = await api("/api/job"); job(j);
   if (!j.running) {
@@ -574,6 +774,7 @@ async function pollJob() {
     else if (j.name === "audit" && j.result) toast("Audit done: " + esc(Object.entries(j.result).map(([g, n]) => `${g} ${n}`).join(", ")));
     else if (j.name === "suggest" && j.result) toast(`Suggested a bin for ${j.result.suggested} genre(s).${j.result.ai ? "" : " Based on your songs only: turn on Gemini for better ones."} ${esc(j.result.note || "")}`);
     else if (j.name === "roles" && j.result) toast(`Set role chosen for ${j.result.tracks.toLocaleString()} song(s). ${esc(j.result.note || "")} ${j.result.waiting_for_lookup ? `${j.result.waiting_for_lookup.toLocaleString()} songs need Look up tracks first.` : ""}`);
+    else if (j.name === "beatkey" && j.result) { toast(`Measured BPM and key for ${j.result.tracks.toLocaleString()} song(s).`); if (!$("tab-sets").hidden) openSets(); }
     else if (j.name === "vibes" && j.result) toast(`Vibes added to ${j.result.tracks} track(s). ${esc((j.result.notes || []).slice(-1)[0] || "")}`);
     await load();
   } else if (j.done && j.done % 25 === 0) { load(); }
@@ -613,7 +814,8 @@ document.addEventListener("click", (e) => {
   const tab = e.target.closest(".tab");
   if (tab) {
     document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-selected", t === tab));
-    ["library", "genres", "help"].forEach((n) => ($("tab-" + n).hidden = n !== tab.dataset.tab));
+    ["library", "sets", "genres", "help"].forEach((n) => ($("tab-" + n).hidden = n !== tab.dataset.tab));
+    if (tab.dataset.tab === "sets") openSets().catch((err) => toast(esc(err.message)));
     return;
   }
   const c = e.target.closest("[data-chip]");

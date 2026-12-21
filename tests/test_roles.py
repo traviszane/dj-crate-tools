@@ -111,3 +111,22 @@ def test_role_hashtag_is_written_and_replaced(config):
     assert plan["set"]["comments"] == "mine #role-opener"
     low = plan_track(Track(key="a"), r, None, {}, b, set(), role={"role": "opener", "also": [], "confidence": "low"})
     assert low["tags"] == []  # guesses stay in the app until you confirm them
+
+
+def test_an_agent_can_answer_batches_from_the_end_of_the_queue(config, cache, monkeypatch):
+    tracks = [Track(key=f"t{i}", artist="A", title=f"S{i}", path=f"/m/{i}.mp3") for i in range(5)]
+    results = {t.key: {"status": "matched", "bucket": "House / Dance", "genre_tags": []} for t in tracks}
+    monkeypatch.setattr(rl, "shapes", lambda ts, *a, **k: {t.key: dict.fromkeys(rl.RANKED, 1.0) for t in ts})
+    cache.set("roles", "t4", {"role": "peak"})  # already has one
+    made = rl.export_handoff(tracks, results, config, cache, batches=5, size=2)
+    assert len(made) == 2 and "Opener" not in made[0].read_text() and "patient" in made[0].read_text()
+    assert rl.export_handoff(tracks, results, config, cache) == []  # handed off once, not twice
+    first = json.loads(made[0].with_name(made[0].name.replace("prompt.md", "request.json")).read_text())
+    assert first["keys"] == ["t3", "t2"]  # from the end: Gemini works from the front
+    scores = [{"role": r, "score": 9 if r == "opener" else 1} for r in ORDER]
+    made[0].with_name(made[0].name.replace("prompt.md", "answer.json")).write_text(json.dumps(
+        {"tracks": [{"id": i, "known": True, "reason": "slow start", "scores": scores} for i in ("0", "1")]}))
+    made[1].with_name(made[1].name.replace("prompt.md", "answer.json")).write_text('{"tracks": "oops"}')
+    out = rl.import_handoff(config, cache, by="claude")
+    assert out["saved"] == 2 and out["open"] == 1 and len(out["problems"]) == 1
+    assert cache.get("roles", "t3") | {} == {"role": "opener", "also": [], "confidence": "high", "reason": "slow start", "by": "claude"}

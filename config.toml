@@ -39,6 +39,12 @@ batch_size = 50
 # Tracks per Gemini request when choosing set roles. Shares the daily cap in [vibes].
 batch_size = 60
 
+[sets]
+# Set builder: songs Gemini rates per set (one request, up to three if few suit it), and how many of the day's requests Set
+# roles must leave for it.
+ai_shortlist = 160
+keep_requests = 10
+
 [library]
 # Where to read Rekordbox from: "xml" (an export in private/) or "db" (the master database,
 # opened read-only from a copy; never written).
@@ -105,6 +111,7 @@ evals = "evals/examples.jsonl"
 buckets = "buckets.toml"
 energy = "energy.toml"
 roles = "roles.toml"
+sets = "sets.toml"
 quality = "quality.toml"
 buylist = "buylist.toml"
 local = "private/local.toml"

@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "set_fit",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "songs"
+  ],
+  "properties": {
+    "songs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "fit",
+          "year",
+          "lift",
+          "spot"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "fit": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "year": {
+            "type": "integer"
+          },
+          "lift": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "spot": {
+            "type": "string",
+            "enum": [
+              "first",
+              "last",
+              "any"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

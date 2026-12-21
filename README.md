@@ -9,7 +9,7 @@ Free to run (MusicBrainz, Discogs, Last.fm, with Deezer and iTunes Search as bac
 | Command | What it does |
 |---|---|
 | `crate service install` | Keep the review app running in the background from login, for a dock icon. `uninstall` / `status` too. |
-| `crate app` | **Start here.** Opens the review app in your browser (local only): see every track's current tags next to what OCDJ proposes, filter and sort by bin, hashtag, origin, language or quality, accept or reject matches, choose bins, skip tracks, then write with a confirmation. Buttons run lookups, the audit, vibes, set roles (opener, booster, maintainer, reset, peak, pivot) and playlists. |
+| `crate app` | **Start here.** Opens the review app in your browser (local only): see every track's current tags next to what OCDJ proposes, filter and sort by bin, hashtag, origin, language or quality, accept or reject matches, choose bins, skip tracks, then write with a confirmation. Buttons run lookups, the audit, vibes, set roles (opener, booster, maintainer, reset, peak, pivot) and playlists. **Build a set** turns a description or a few clicks (place, shape, genres, length) into an ordered set from songs you own, with lock, swap and reorder, then sends it to Rekordbox as a playlist. |
 | `crate audit [--sample N]` | Spectral check of both folders: Lossless / True 320 / Suspect / Likely transcode / Low bitrate. HTML + CSV. |
 | `crate tag [--limit N] [--vibes] [--write] [--overwrite genre,...]` | Metadata lookups, one genre bucket, #hashtags, country + language, optional Gemini vibes + energy. Dry run unless `--write`. |
 | `crate playlists` | Playlists-only Rekordbox XML (To Sort, genre buckets, HQ Upgrade List, Needs Review, By Language, By Country, Check Origin). |

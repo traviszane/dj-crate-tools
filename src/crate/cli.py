@@ -280,6 +280,25 @@ def cmd_status(args, config, cache) -> int:
     return 0
 
 
+def cmd_roles_handoff(args, config, cache) -> int:
+    from .library import load_library
+    from .roles import export_handoff, import_handoff
+    from .tagger import results_for
+
+    if args.action == "import":
+        out = import_handoff(config, cache, by=args.by)
+        _say(f"Saved roles for {out['saved']} song(s). {out['open']} batch(es) still waiting for an answer.")
+        for p in out["problems"]:
+            _say("  " + p)
+        return 1 if out["problems"] else 0
+    tracks = load_library(config, cache)
+    made = export_handoff(tracks, results_for(tracks, cache, config), config, cache, args.batches, args.size)
+    _say(f"Wrote {len(made)} batch(es) to answer:" if made else "Nothing to hand off: every measured song has a role or is already handed off.")
+    for p in made:
+        _say(f"  {p}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="crate", description="Organize, quality-check and grow a DJ library.")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -336,6 +355,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("spotify-login", help="Log in to Spotify once (opens your browser)")
     s.set_defaults(fn=cmd_spotify_login)
+
+    rh = sub.add_parser("roles-handoff", help="Let a coding agent choose set roles when Gemini's daily cap is used up")
+    rh.add_argument("action", choices=["export", "import"])
+    rh.add_argument("--batches", type=int, default=1, help="export: how many batches to write")
+    rh.add_argument("--size", type=int, default=40, help="export: songs per batch")
+    rh.add_argument("--by", default="agent", help="import: who answered, saved with each role")
+    rh.set_defaults(fn=cmd_roles_handoff)
 
     st = sub.add_parser("status", help="What is cached, today's Gemini usage, which keys are set (not their values)")
     st.set_defaults(fn=cmd_status)

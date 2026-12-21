@@ -12,6 +12,7 @@ the model as examples. The daily request cap in config.toml applies."""
 from __future__ import annotations
 
 import json
+import time
 from bisect import bisect_left, bisect_right
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -72,6 +73,12 @@ def _stamp(path: Path) -> str:
     return f"{SHAPE_VERSION}:{path.stat().st_size}"
 
 
+def still_good(hit: dict | None, version: int) -> bool:
+    """Measured by this version of the code. The file size is only noted: writing tags changes it, and
+    the song at one path stays the same song."""
+    return bool(hit) and str(hit.get("stamp", "")).split(":")[0] == str(version)
+
+
 def _measure_file(path: Path) -> dict:
     from .quality import decode
 
@@ -81,18 +88,21 @@ def _measure_file(path: Path) -> dict:
         return {}
 
 
-def shapes(tracks, cache, on_step=lambda d, t: None, should_stop=lambda: False, workers: int = 4) -> dict[str, dict]:
-    """{track key: shape}. Measured once per file and cached (a tag edit may re-measure)."""
+def shapes(tracks, cache, on_step=lambda d, t: None, should_stop=lambda: False, workers: int = 4,
+           measure_missing: bool = True) -> dict[str, dict]:
+    """{track key: shape}. Measured once per file and cached."""
     out, todo = {}, []
     for t in tracks:
         p = Path(t.path) if t.path else None
         if p is None or not p.is_file():
             continue
         hit = cache.get("shape", str(p))
-        if hit and hit["stamp"] == _stamp(p):
+        if still_good(hit, SHAPE_VERSION):
             out[t.key] = hit["shape"]
         else:
             todo.append((t.key, p))
+    if not measure_missing:
+        return out
     with ThreadPoolExecutor(workers) as pool:
         for start in range(0, len(todo), workers * 4):
             if should_stop():
@@ -160,9 +170,18 @@ def score_once(batch: list[dict], examples: list[dict], config, on_attempt=None)
     """One request: every role scored 0-10 for every track. {id: {"scores": {...}, "known", "reason"}}"""
     roles = role_list(config)
     ids = [r["id"] for r in roles]
-    reply = ask("roles", {"roles": json.dumps([{k: r[k] for k in ("id", "about")} for r in roles], ensure_ascii=False),
-                          "examples": json.dumps(examples, ensure_ascii=False) if examples else "(none yet)",
-                          "tracks": json.dumps(batch, ensure_ascii=False)}, "roles", on_attempt=on_attempt)
+    reply = ask("roles", prompt_inputs(batch, examples, config), "roles", on_attempt=on_attempt)
+    return read_scores(reply, batch, ids)
+
+
+def prompt_inputs(batch: list[dict], examples: list[dict], config) -> dict:
+    roles = role_list(config)
+    return {"roles": json.dumps([{k: r[k] for k in ("id", "about")} for r in roles], ensure_ascii=False),
+            "examples": json.dumps(examples, ensure_ascii=False) if examples else "(none yet)",
+            "tracks": json.dumps(batch, ensure_ascii=False)}
+
+
+def read_scores(reply: dict, batch: list[dict], ids: list[str]) -> dict[str, dict]:
     wanted = {b["id"] for b in batch}
     out = {}
     for x in reply["tracks"]:
@@ -215,7 +234,7 @@ def run_roles(tracks, results: dict, config, cache, limit: int | None = None, on
     for start in range(0, len(queue), size):
         if should_stop():
             break
-        if usage.left < 2:  # a batch takes two requests: never spend one on half an answer
+        if usage.left < 2 + int(config.section("sets").get("keep_requests", 0)):  # a batch takes two requests: never spend one on half an answer
             note = f"Today's AI limit is used up. {len(queue) - start} songs are left: run it again tomorrow."
             break
         batch = queue[start:start + size]
@@ -240,3 +259,77 @@ def role_of(cache, key: str, decision: dict | None, ids: set[str]) -> dict:
         return {} if mine == "none" else {"role": mine, "also": [], "confidence": "you", "reason": ""} if mine in ids else {}
     r = cache.get("roles", key) or {}
     return r if r.get("role") in ids else {}
+
+
+# --- handing batches to a coding agent -----------------------------------------------------------
+# When Gemini's daily cap runs out, a coding agent (Claude Code, Codex, ...) working in this folder can
+# answer batches instead: `crate roles-handoff export` writes each batch as a ready prompt, the agent
+# writes the JSON answer next to it, `crate roles-handoff import` checks it and saves the roles.
+# Batches come from the END of the queue, so a Gemini run going at the same time never overlaps.
+
+def _handoff_dir(config) -> Path:
+    return config.root / "private" / "handoff" / "roles"
+
+
+def export_handoff(tracks, results: dict, config, cache, batches: int = 1, size: int = 40) -> list[Path]:
+    from .ai import _fill, _read
+
+    folder = _handoff_dir(config)
+    folder.mkdir(parents=True, exist_ok=True)
+    taken = {k for f in folder.glob("*.request.json") for k in json.loads(f.read_text())["keys"]}
+    known = [t for t in tracks if t.key in results and not results[t.key].get("skip")]
+    measured = shapes(known, cache, measure_missing=False)
+    ranks = intensity_ranks(measured, {k: results[k].get("bucket", "") for k in measured})
+    queue = [t for t in reversed(queue_order(known)) if t.key in measured and t.key not in taken
+             and not cache.has("roles", t.key)]
+    examples = corrections(tracks, cache)
+    template = _read(config.path("prompts") / "roles.md")
+    schema = _read(config.path("schemas") / "roles.json")
+    made = []
+    for n in range(batches):
+        batch = queue[n * size:(n + 1) * size]
+        if not batch:
+            break
+        items = [payload(i, t, results[t.key], measured[t.key], ranks[t.key]) for i, t in enumerate(batch)]
+        name = f"{int(time.time())}-{n:02d}"
+        (folder / f"{name}.prompt.md").write_text(
+            _fill(template, prompt_inputs(items, examples, config))
+            + f"\n\nWrite your JSON answer, matching this schema, to {name}.answer.json in this folder:\n{schema}")
+        (folder / f"{name}.request.json").write_text(json.dumps({"keys": [t.key for t in batch], "items": items}))
+        made.append(folder / f"{name}.prompt.md")
+    return made
+
+
+def import_handoff(config, cache, by: str = "agent") -> dict:
+    """Save every answered batch. Only clear wins count; the rest go under "Not sure yet". Answers are checked against the schema and the batch's own ids;
+    each batch file is removed once it is saved."""
+    import jsonschema
+
+    folder = _handoff_dir(config)
+    order = [r["id"] for r in role_list(config)]
+    schema = json.loads((config.path("schemas") / "roles.json").read_text())
+    saved, problems = 0, []
+    for answer in sorted(folder.glob("*.answer.json")):
+        name = answer.name.removesuffix(".answer.json")
+        request = folder / f"{name}.request.json"
+        try:
+            req = json.loads(request.read_text())
+            reply = json.loads(answer.read_text())
+            jsonschema.validate(reply, schema)
+        except (OSError, ValueError, jsonschema.ValidationError) as e:
+            problems.append(f"{answer.name}: {str(e).splitlines()[0]}")
+            continue
+        got = read_scores(reply, req["items"], order)
+        for item in req["items"]:
+            if item["id"] in got:
+                role = decide_role([got[item["id"]]], order) | {"by": by}
+                if role["confidence"] == "medium":  # one pass only: in a blind test these were right 70% of the time
+                    role["confidence"] = "low"
+                cache.set("roles", req["keys"][int(item["id"])], role)
+                saved += 1
+        missing = len(req["items"]) - len(got)
+        if missing:
+            problems.append(f"{answer.name}: {missing} song(s) had no usable answer; export again to retry them")
+        for f in (answer, request, folder / f"{name}.prompt.md"):
+            f.unlink(missing_ok=True)
+    return {"saved": saved, "problems": problems, "open": len(list(folder.glob("*.request.json"))) if folder.is_dir() else 0}

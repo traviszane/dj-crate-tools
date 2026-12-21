@@ -51,6 +51,7 @@ class App:
         self.token = secrets.token_urlsafe(24)
         self.lock = threading.Lock()
         self._tracks = None
+        self._set_songs = None
         self.job: dict = {"name": "", "running": False, "done": 0, "total": 0, "message": "", "error": "",
                           "finished_at": 0, "result": None}
         self._stop = False
@@ -70,6 +71,61 @@ class App:
     def invalidate(self):
         with self.lock:
             self._tracks = None
+            self._set_songs = None
+
+    # --- sets ------------------------------------------------------------------------------
+    def set_songs(self, config, cache) -> list:
+        """Songs the set builder can use, kept until something changes."""
+        from .setbuilder import load_songs
+        from .tagger import results_for
+
+        tracks = self.tracks(config, cache)
+        with self.lock:
+            if self._set_songs is None:
+                self._set_songs = load_songs(tracks, results_for(tracks, cache, config), config, cache)
+            return self._set_songs
+
+    def sets(self, action: str, body: dict) -> dict:
+        from . import setbuilder as sb
+        from .buckets import MAIN_STYLES
+
+        config = self.config()
+        cache = open_cache(config)
+        try:
+            songs = self.set_songs(config, cache)
+            settings = config.settings("sets")
+            bins = [b["name"] for b in config.settings("buckets").get("bucket", [])]
+            genres = sb.genre_names(songs, bins)
+            if action == "options":
+                pick = ("id", "name", "about")
+                return {"ready": len(songs), "total": len(self.tracks(config, cache)), "genres": [[g, MAIN_STYLES.get(g, g)] for g in genres],
+                        "main": len(bins) + len(MAIN_STYLES), "decades": sb.DECADES, "ai": config.provider != "fake",
+                        "shapes": [{k: s[k] for k in (*pick, "curve")} for s in settings.get("shape", [])],
+                        "places": [{k: s[k] for k in pick} for s in settings.get("place", [])],
+                        "roles": {r["id"]: r["name"] for r in config.settings("roles").get("role", [])},
+                        "brief": sb.clean_brief({}, genres, config)}
+            if action == "brief":
+                text = str(body.get("text") or "").strip()[:1500]
+                if not text:
+                    raise ValueError("Type what you want first.")
+                now = sb.clean_brief(body["brief"], genres, config) if body.get("brief") else None
+                brief, ai = sb.read_prompt(text, now, genres, config, cache)
+                return {"brief": brief, "ai": ai}
+            brief = sb.clean_brief(body.get("brief") or {}, genres, config)
+            if action == "build":
+                locked = {int(i): str(k) for i, k in (body.get("locked") or {}).items()}
+                return sb.build_set(songs, brief, config, cache, locked, body.get("avoid") or [], int(body.get("seed") or 0))
+            by_key = {s.key: s for s in songs}
+            keys = [k for k in body["keys"] if k in by_key]
+            if action == "swap":
+                return {"songs": sb.alternatives(songs, brief, keys, int(body["at"]), config, cache, body.get("avoid") or [])}
+            if action == "check":
+                return sb.describe_set([by_key[k] for k in keys], sb.make_plan(brief, max(len(keys), 1), config).slots, brief, config)
+            if action == "export":
+                return sb.export_set(str(body.get("name") or ""), keys, self.tracks(config, cache), config)
+            raise ValueError("Unknown action")
+        finally:
+            cache.close()
 
     # --- library ---------------------------------------------------------------------------
     def library(self) -> dict:
@@ -180,6 +236,8 @@ class App:
                     cache.set("decisions", key, d)
                 else:
                     cache.delete("decisions", key)
+            with self.lock:
+                self._set_songs = None
             return len(keys)
         finally:
             cache.close()
@@ -351,7 +409,21 @@ def _job_rescan(app: App, config, cache, limit, step, stop):
     return {"tracks": len(tracks)}
 
 
-JOBS = {"tag": _job_tag, "audit": _job_audit, "vibes": _job_vibes, "suggest": _job_suggest, "roles": _job_roles, "playlists": _job_playlists, "rescan": _job_rescan}
+def _job_beatkey(app: App, config, cache, limit, step, stop):
+    from .beatkey import measure_all
+    from .roles import shapes
+    from .tagger import results_for
+
+    tracks = app.tracks(config, cache)
+    bins = {k: r.get("bucket", "") for k, r in results_for(tracks, cache, config).items()}
+    app.job["message"] = "Measuring BPM and key..."
+    done = measure_all(tracks, bins, cache, step, stop)
+    app.job.update(message="Measuring how each song sounds from start to finish...", done=0, total=0)
+    shapes(tracks, cache, step, stop)
+    return {"tracks": done}
+
+
+JOBS = {"tag": _job_tag, "audit": _job_audit, "vibes": _job_vibes, "suggest": _job_suggest, "roles": _job_roles, "playlists": _job_playlists, "rescan": _job_rescan, "beatkey": _job_beatkey}
 
 
 def add_to_buckets(path: Path, genre: str, bucket: str | None, ignore: bool = False) -> None:
@@ -478,6 +550,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(self.app.write(body["keys"]))
             if path == "/api/run":
                 return self._json(self.app.start_job(body["job"], body.get("limit")))
+            if path.startswith("/api/set/"):
+                return self._json(self.app.sets(path.removeprefix("/api/set/"), body))
             if path == "/api/stop":
                 self.app.stop_job()
                 return self._json({"ok": True})

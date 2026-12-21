@@ -10,6 +10,11 @@ import time
 from urllib.parse import urlencode, urlparse
 
 
+def cache_key(url: str, params: dict | None = None) -> str:
+    """The full address, with the parameters in a fixed order."""
+    return f"{url}?{urlencode(sorted(params.items()))}" if params else url
+
+
 class HttpError(RuntimeError):
     def __init__(self, status: int, url: str, body: str = ""):
         super().__init__(f"HTTP {status} for {url.split('?')[0]}")
@@ -43,7 +48,7 @@ class Http:
 
     def get_json(self, url: str, params: dict | None = None, headers: dict | None = None,
                  cache_ns: str | None = None, retries: int = 4) -> dict:
-        full = f"{url}?{urlencode(sorted((params or {}).items()))}" if params else url
+        full = cache_key(url, params)
         if cache_ns and self.cache is not None:
             hit = self.cache.get(cache_ns, full)
             if hit is not None:

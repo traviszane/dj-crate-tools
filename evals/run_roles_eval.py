@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import time
+from pathlib import Path
 from collections import Counter
 
 from crate.cache import open_cache
@@ -28,6 +29,8 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--times", type=int, default=1, help="ask more than once, to see if answers hold")
     ap.add_argument("--holdout", action="store_true", help="songs kept aside: never tune the prompt on these")
+    ap.add_argument("--write-prompt", help="write the whole set as one prompt file for an agent to answer, then stop")
+    ap.add_argument("--answers", help="score an agent's answer file (from --write-prompt) instead of asking Gemini")
     ap.add_argument("--no-sound", action="store_true", help="leave out the measurements, to compare")
     args = ap.parse_args()
     config = load_config()
@@ -41,12 +44,29 @@ def main() -> int:
             picked.append((g, min(hits, key=lambda t: len(t.title))))
     results = results_for(library, cache, config)
     others = [t for t in library if t.key in results][::8]  # peers to rank against
-    measured = shapes({t.key: t for t in [*others, *(t for _, t in picked)]}.values(), cache)
+    measured = shapes(others, cache, measure_missing=False) | shapes([t for _, t in picked], cache)
     bins = {k: results.get(k, {}).get("bucket", "") for k in measured}
     ranks = intensity_ranks(measured, bins)
     size = int(config.section("roles").get("batch_size", 40))
     usage = Usage(cache, config.section("vibes").get("daily_request_cap", 50))
     runs = []
+    items = [payload(i, t, results.get(t.key, {}), {} if args.no_sound else measured.get(t.key, {}), ranks.get(t.key, {}))
+             for i, (_, t) in enumerate(picked)]
+    if args.write_prompt:
+        from crate.ai import _fill, _read
+        from crate.roles import prompt_inputs
+
+        text = _fill(_read(config.path("prompts") / "roles.md"), prompt_inputs(items, [], config))
+        Path(args.write_prompt).write_text(text + "\n\nJSON schema:\n" + _read(config.path("schemas") / "roles.json"))
+        print(f"Wrote {len(items)} songs to {args.write_prompt}")
+        return 0
+    if args.answers:
+        from crate.roles import decide_role, read_scores, role_list
+
+        order = [r["id"] for r in role_list(config)]
+        got = read_scores(json.loads(Path(args.answers).read_text()), items, order)
+        runs.append({picked[int(i)][1].key: decide_role([a], order) for i, a in got.items()})
+        args.times = 0
     for _ in range(args.times):
         got = {}
         for s in range(0, len(picked), size):

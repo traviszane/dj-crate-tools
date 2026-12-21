@@ -1,0 +1,132 @@
+# Set builder (`crate app` > "Build a set"). Edit these to match how you play.
+
+# How the energy moves from the first song to the last: [how far into the set 0-1, energy 0-100].
+[[shape]]
+id = "journey"
+name = "Full journey"
+about = "Opens easy, builds, one breather, then the peak and a soft landing."
+curve = [[0, 28], [0.25, 52], [0.45, 76], [0.54, 55], [0.82, 96], [0.92, 90], [1, 66]]
+
+[[shape]]
+id = "warmup"
+name = "Warm-up"
+about = "Opening for someone else: sets the mood, never peaks, leaves the floor ready."
+curve = [[0, 20], [0.5, 42], [1, 64]]
+
+[[shape]]
+id = "build"
+name = "Steady build"
+about = "Climbs from start to finish and ends at the top."
+curve = [[0, 35], [0.6, 70], [1, 97]]
+
+[[shape]]
+id = "peak"
+name = "Peak time"
+about = "The floor is already full: high energy in waves with short breathers."
+curve = [[0, 74], [0.22, 92], [0.34, 70], [0.6, 95], [0.7, 74], [0.92, 98], [1, 92]]
+
+[[shape]]
+id = "steady"
+name = "Steady groove"
+about = "Holds one level all the way: dinners, shops, lounges, long blends."
+curve = [[0, 42], [0.3, 50], [0.7, 50], [1, 46]]
+
+[[shape]]
+id = "closing"
+name = "Closing"
+about = "Takes over a hot room, gives it one last high, then brings everyone home."
+curve = [[0, 80], [0.35, 94], [0.7, 66], [1, 30]]
+
+# Places. `energy` moves the whole curve up or down, `max_energy` is a ceiling, `pace` is how long
+# you stay on each song, `known` is "hits" or "deep" when the crowd wants songs it knows or doesn't, and `about` is what the AI reads when it judges whether a song fits.
+[[place]]
+id = "club"
+name = "Club"
+energy = 4
+pace = "long"
+about = "Dark club with a real sound system and dancers who came for the music. Groove and impact over famous songs."
+
+[[place]]
+id = "rooftop"
+name = "Rooftop / sunset"
+energy = -6
+max_energy = 84
+about = "Outdoors at golden hour, people chatting and drifting into dancing. Warm, melodic, stylish. Nothing harsh."
+
+[[place]]
+id = "bar"
+name = "Bar / lounge"
+energy = -12
+max_energy = 72
+about = "People talk over the music. Cool, groovy and tasteful; nothing that shouts."
+
+[[place]]
+id = "dinner"
+name = "Dinner / background"
+energy = -26
+max_energy = 50
+about = "Background music for eating and conversation. Soft, warm, no drops, nothing rude."
+
+[[place]]
+id = "house-party"
+name = "House party"
+energy = 2
+pace = "quick"
+known = "hits"
+about = "Friends in a living room. Songs people know and sing, mixed eras, quick changes."
+
+[[place]]
+id = "wedding"
+name = "Wedding"
+pace = "quick"
+known = "hits"
+about = "All ages on one floor. Famous, loved, clean songs everyone can sing. Nothing explicit, niche or aggressive."
+
+[[place]]
+id = "festival"
+name = "Festival"
+energy = 8
+about = "Big crowd, big moments. Anthems, drops and hooks that carry across a field."
+
+[[place]]
+id = "pool"
+name = "Pool party"
+energy = 2
+about = "Daytime, sun and drinks. Bright, bouncy, feel-good."
+
+[[place]]
+id = "afterhours"
+name = "After-hours"
+energy = -6
+max_energy = 80
+pace = "long"
+known = "deep"
+about = "Late, dark, heads-down dancing. Hypnotic and deep, few vocals, no cheesy hits."
+
+[[place]]
+id = "workout"
+name = "Workout / runway"
+energy = 14
+pace = "quick"
+about = "Constant drive and confidence. Strong beat from the first second."
+
+# The longest you stay on one song, in minutes. Short songs are played nearly to the end.
+[pace]
+quick = 2.25
+normal = 3.25
+long = 5.0
+
+# How much each thing counts when choosing the next song. Higher = stricter.
+[weights]
+energy = 1.0
+role = 0.8
+tempo = 1.2
+key = 0.7
+fit = 1.5      # how well the AI thinks the song suits what you asked for
+variety = 0.35 # how different a reshuffle comes out
+
+[limits]
+max_tempo_change = 6     # percent, between songs that are meant to be blended
+songs_between_same_artist = 8
+shortest_song = 90       # seconds; shorter files are skits, stings and intros
+longest_song = 720       # seconds; longer files are usually whole mixes

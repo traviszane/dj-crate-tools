@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "set_brief",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "minutes",
+    "shape",
+    "place",
+    "pace",
+    "legs",
+    "avoid",
+    "avoid_artists",
+    "include",
+    "bpm_min",
+    "bpm_max",
+    "energy",
+    "peaks",
+    "known",
+    "vibe",
+    "cannot"
+  ],
+  "properties": {
+    "minutes": {
+      "type": "number"
+    },
+    "shape": {
+      "type": "string"
+    },
+    "place": {
+      "type": "string"
+    },
+    "pace": {
+      "type": "string"
+    },
+    "legs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "genres",
+          "decades",
+          "share"
+        ],
+        "properties": {
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "decades": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "share": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "avoid": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "avoid_artists": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "include": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "bpm_min": {
+      "type": "number"
+    },
+    "bpm_max": {
+      "type": "number"
+    },
+    "energy": {
+      "type": "integer"
+    },
+    "peaks": {
+      "type": "string",
+      "enum": [
+        "any",
+        "end",
+        "none"
+      ]
+    },
+    "known": {
+      "type": "string",
+      "enum": [
+        "any",
+        "hits",
+        "deep"
+      ]
+    },
+    "vibe": {
+      "type": "string"
+    },
+    "cannot": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}
