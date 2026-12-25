@@ -275,7 +275,8 @@ def cmd_status(args, config, cache) -> int:
         "files_audited": cache.count("audit"),
         "gemini_requests_today": f"{u.used}/{u.cap}",
         "keys_present": {k: bool(__import__("os").environ.get(k)) for k in
-                         ("GEMINI_API_KEY", "DISCOGS_TOKEN", "LASTFM_API_KEY", "SPOTIFY_CLIENT_ID", "SPOTIFY_CLIENT_SECRET")},
+                         ("GEMINI_API_KEY", "DISCOGS_TOKEN", "LASTFM_API_KEY", "SPOTIFY_CLIENT_ID", "SPOTIFY_CLIENT_SECRET",
+                          "YOUTUBE_API_KEY", "SOUNDCLOUD_CLIENT_ID", "SOUNDCLOUD_CLIENT_SECRET")},
     }, indent=2))
     return 0
 
@@ -296,6 +297,34 @@ def cmd_roles_handoff(args, config, cache) -> int:
     _say(f"Wrote {len(made)} batch(es) to answer:" if made else "Nothing to hand off: every measured song has a role or is already handed off.")
     for p in made:
         _say(f"  {p}")
+    return 0
+
+
+def cmd_discover(args, config, cache) -> int:
+    from .buckets import Buckets
+    from .discover import Owned, run, state
+    from .library import load_library
+    from .tagger import results_for
+
+    names = Buckets(config.settings("buckets")).names
+    if wrong := [b for b in args.bins or [] if b not in names]:
+        _say(f"No bin called {wrong[0]!r}. Yours are: {', '.join(names)}.")
+        return 1
+    tracks = load_library(config, cache)
+    results = results_for(tracks, cache, config)
+    if not args.list:
+        out = run(tracks, results, config, cache, args.bins, say=_say)
+        for s in out["sources"].values():
+            if s["error"]:
+                _say(f"  {s['error']}")
+    now = state(Owned(tracks, results), config, cache)
+    for name in dict.fromkeys(i["bin"] for i in now["items"]):
+        if args.bins and name not in args.bins:
+            continue
+        _say(f"\n{name}")
+        for i in [i for i in now["items"] if i["bin"] == name][: args.top]:
+            _say(f"  {i['artist']} - {i['title']}{'  [new]' if i['new'] else ''}\n      {i['ev'][0]['why']}")
+    _say(f"\n{len(now['items'])} suggestions, {len(now['wants'])} on your want list. Listen and choose in the app: Find new music.")
     return 0
 
 
@@ -335,13 +364,19 @@ def build_parser() -> argparse.ArgumentParser:
 
     b = sub.add_parser("buy-list", help="Build a buy list from Rekordbox, rules, Spotify or CSV")
     b.add_argument("--from", dest="sources", action="append",
-                   help='rekordbox:"Playlist", rules, spotify:<url>, csv:<file> (repeatable)')
+                   help='rekordbox:"Playlist", rules, wants, spotify:<url>, csv:<file> (repeatable)')
     b.add_argument("--played-min", type=int)
     b.add_argument("--rating-min", type=int)
     b.add_argument("--grade", help='e.g. "Likely transcode,Suspect,Low bitrate"')
     b.add_argument("--no-audit", action="store_true", help="Use cached grades only")
     b.add_argument("--open", action="store_true", help="Open the HTML buy list when done")
     b.set_defaults(fn=cmd_buy)
+
+    dc = sub.add_parser("discover", help="Suggest songs you don't have, from Deezer, Spotify, Discogs, YouTube sets and SoundCloud")
+    dc.add_argument("--bin", dest="bins", action="append", help='Only for this bin, e.g. "House / Dance" (repeatable)')
+    dc.add_argument("--top", type=int, default=10, help="How many to print per bin")
+    dc.add_argument("--list", action="store_true", help="Show the last suggestions without asking the sources again")
+    dc.set_defaults(fn=cmd_discover)
 
     ap = sub.add_parser("app", help="Open the review app in your browser (local only)")
     ap.add_argument("--port", type=int, default=8770)

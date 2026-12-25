@@ -14,7 +14,8 @@ class Cache:
     def __init__(self, path: Path):
         path.parent.mkdir(parents=True, exist_ok=True)
         self.path = path
-        self.db = sqlite3.connect(path)
+        # Used by one thread at a time; the last user may be another thread than the one that opened it.
+        self.db = sqlite3.connect(path, check_same_thread=False, timeout=30)
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute(
             "CREATE TABLE IF NOT EXISTS kv (ns TEXT, key TEXT, value TEXT, updated REAL, "
@@ -49,6 +50,11 @@ class Cache:
 
     def count(self, ns: str) -> int:
         return self.db.execute("SELECT COUNT(*) FROM kv WHERE ns=?", (ns,)).fetchone()[0]
+
+    def forget(self, ns: str, older_than_days: float) -> None:
+        """Drop entries saved more than N days ago."""
+        self.db.execute("DELETE FROM kv WHERE ns=? AND updated<?", (ns, time.time() - older_than_days * 86400))
+        self.db.commit()
 
     def close(self) -> None:
         self.db.close()

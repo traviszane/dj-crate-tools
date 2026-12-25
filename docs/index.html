@@ -290,7 +290,7 @@
         <span class="num">05</span>
         <span class="label">Buy list</span>
         <h3>Know what to buy</h3>
-        <p>Point it at a Spotify playlist you own, a CSV, a Rekordbox playlist, or rules like &ldquo;played 5+ times and below True 320&rdquo;. You get a list of what&rsquo;s missing and what to upgrade, with one Compare button that searches Bandcamp, Beatport, Traxsource, Volumo and Qobuz at once.</p>
+        <p>Point it at a Spotify playlist you own, a CSV, a Rekordbox playlist, or rules like &ldquo;played 5+ times and below True 320&rdquo;. You get a list of what&rsquo;s missing and what to upgrade, with one Compare button that searches Bandcamp, Beatport, Traxsource, Volumo and Qobuz at once. <b>Find new music</b> goes further and suggests songs you don&rsquo;t own yet, from Deezer, Spotify and Discogs.</p>
       </div>
       <div class="card">
         <span class="num">06</span>
@@ -380,7 +380,7 @@ hd_folder = "/Users/YOU/Music/DJ Library - HD"</code></pre>
       </li>
       <li>
         <h3>Extras, from the same screen</h3>
-        <p><b>Quality audit</b> grades your files to find fake 320s. <b>Vibes (Gemini)</b> adds vibe words and a suggested energy rating (optional, capped at 50 requests a day). <b>Build Rekordbox playlists</b> makes the playlists file.</p>
+        <p><b>Quality audit</b> grades your files to find fake 320s. <b>Vibes (Gemini)</b> adds vibe words and a suggested energy rating (optional, capped at 50 requests a day). <b>Build Rekordbox playlists</b> makes the playlists file. <b>Find new music</b> suggests songs you don&rsquo;t have, based on your artists, labels and styles, with a preview and store links for each.</p>
       </li>
     </ol>
     <div class="callout">Make it yours: genre bins live in <code>buckets.toml</code>, quality thresholds in <code>quality.toml</code>, energy rules in <code>energy.toml</code> and buy-list rules in <code>buylist.toml</code>, all in your OCDJ folder. They&rsquo;re plain text with comments, so open any of them in TextEdit.</div>
@@ -403,6 +403,7 @@ source .venv/bin/activate</code></pre>
           <tr><td><code>crate playlists</code></td><td>Builds the playlists file for Rekordbox (see below).</td></tr>
           <tr><td><code>crate buy-list --from rules</code></td><td>Tracks you&rsquo;ve played 5+ times or rated 4+ stars whose copy is below True 320.</td></tr>
           <tr><td><code>crate buy-list --from spotify:&lt;playlist link&gt;</code></td><td>What you own, what to upgrade and what&rsquo;s missing from a Spotify playlist you own. <code>csv:&lt;file&gt;</code> works for any exported list.</td></tr>
+          <tr><td><code>crate discover</code></td><td>Suggests songs you don&rsquo;t have. Add <code>--bin &quot;House / Dance&quot;</code> for one genre bin.</td></tr>
           <tr><td><code>crate upgrades</code></td><td>Swap checklist for new files in your HD folder.</td></tr>
           <tr><td><code>crate restore-tags --all</code></td><td>Puts every file&rsquo;s original tags back.</td></tr>
         </tbody>
@@ -457,7 +458,7 @@ source .venv/bin/activate</code></pre>
     <details><summary>Will it mess up my cue points or my folders?</summary><p>No. It never writes to the Rekordbox database and never moves, renames or deletes files. Tags only change when you confirm a write, after a backup, and <code>crate restore-tags --all</code> undoes them.</p></details>
     <details><summary>Why are so many of my files &ldquo;Suspect&rdquo;?</summary><p>Many downloads are 320 kbps files made from a lower-bitrate source. You can see it as a hard cutoff around 19 kHz instead of the 20 kHz or more of a real 320. Suspect means &ldquo;worth a listen&rdquo;, not &ldquo;bad&rdquo;. The thresholds are in <code>quality.toml</code>.</p></details>
     <details><summary>How long does the first tagging run take?</summary><p>MusicBrainz allows one request per second, so expect a few hours per few thousand tracks. Every lookup is cached and runs can be stopped and resumed, so later runs only process new or changed tracks.</p></details>
-    <details><summary>Is the app online? Can other people see my library?</summary><p>No. The app is served by your own Mac at <code>127.0.0.1</code>, which only your computer can reach. This website just links to it. Your library, decisions and keys never leave your Mac, except for the track lookups sent to the music databases (and Gemini, if you turn on vibes).</p></details>
+    <details><summary>Is the app online? Can other people see my library?</summary><p>No. The app is served by your own Mac at <code>127.0.0.1</code>, which only your computer can reach. This website just links to it. Your library, decisions and keys never leave your Mac, except for the track lookups and music searches sent to the music databases (and Gemini, if you turn on vibes).</p></details>
     <details><summary>The Open my library link doesn&rsquo;t load</summary><p>The background app isn&rsquo;t running. Open Terminal and run <code>cd ~/OCDJ &amp;&amp; .venv/bin/crate app</code>, which starts it and opens it. To keep it running from login, run <code>.venv/bin/crate service install</code> again. If your music is on an external drive or in Documents, macOS may block the background app from reading it; use <code>crate app</code> from Terminal instead.</p></details>
     <details><summary>Windows? Serato? Traktor?</summary><p>OCDJ is built and tested on macOS with Rekordbox. The audit, buy list and file tagging aren&rsquo;t tied to Rekordbox, but the playlist import and the library reading are. Contributions are welcome on GitHub.</p></details>
     <details><summary>Can I use it with an AI assistant?</summary><p>Yes. OCDJ includes a local MCP server with read-only tools (search your library, build a buy list, quality report) for Claude, Gemini CLI and other MCP clients. See AGENTS.md in the repo.</p></details>

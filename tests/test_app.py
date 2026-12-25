@@ -222,3 +222,63 @@ def test_other_sites_cannot_read_or_change_anything(server):
 def test_only_web_links_are_clickable():
     html = (REPO / "src" / "crate" / "app" / "index.html").read_text()
     assert "safeUrl(c.url)" in html and 'href="${esc(c.url)}"' not in html
+
+
+def test_play_button_streams_only_library_songs(server):
+    from urllib.parse import quote
+
+    base, app, p = server
+    r = rows(base)["Fisher - Losing It (Extended Mix).mp3"]
+    url, data = "/api/audio?key=" + quote(r["key"], safe=""), p["fisher"].read_bytes()
+
+    def get(rng=None):
+        req = urllib.request.Request(base + url, headers={"Range": rng} if rng else {})
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            return resp.status, resp.headers, resp.read()
+
+    code, h, body = get()
+    assert code == 200 and h["Content-Type"] == "audio/mpeg" and h["Accept-Ranges"] == "bytes" and body == data
+    code, h, body = get("bytes=100-199")
+    assert code == 206 and body == data[100:200] and h["Content-Range"] == f"bytes 100-199/{len(data)}"
+    assert get("bytes=500-")[2] == data[500:] and get("bytes=-50")[2] == data[-50:]
+    assert _status(base, url, headers={"Range": f"bytes={len(data)}-"})[0] == 416
+    # A path is never accepted, and other sites can't listen in.
+    assert _status(base, "/api/audio?key=" + quote(str(p["fisher"]), safe=""))[0] == 404 or r["key"] == str(p["fisher"])
+    assert _status(base, "/api/audio?key=" + quote("/etc/hosts", safe=""))[0] == 404
+    assert _status(base, "/api/audio")[0] == 404
+    assert _status(base, url, headers={"Sec-Fetch-Site": "cross-site"})[0] == 403
+    assert _status(base, url, headers={"Host": "evil.example"})[0] == 403
+    assert "media-src 'self'" in _status(base, "/")[1]["Content-Security-Policy"]
+    assert p["fisher"].read_bytes() == data
+
+
+def test_play_starts_at_the_main_part():
+    assert appmod.best_part({"energy_curve": "467793577997", "seconds": 286}) == 95
+    assert appmod.best_part({"energy_curve": "999999999999", "seconds": 200}) == 0
+    assert appmod.best_part(None) == appmod.best_part({}) == 0
+
+
+def test_find_new_music_in_the_app(server, monkeypatch):
+    base, app, p = server
+    song = {"artist": "Moodymann", "title": "Shades Of Jae", "bin": "House / Dance", "dz": 7, "ev": [{"kind": "mix", "why": "w", "seed": "a", "bin": "b", "w": 0.3}]}
+    with pytest.raises(urllib.error.HTTPError):
+        call(base, "/api/discover/vote", {"song": song, "vote": "want"})  # no token
+    call(base, "/api/discover/vote", {"song": song, "vote": "want"}, app.token)
+    st = call(base, "/api/discover/state", {}, app.token)
+    assert [w["title"] for w in st["wants"]] == ["Shades Of Jae"] and {s["id"]: s["on"] for s in st["sources"]}["youtube"] is False
+    out = call(base, "/api/discover/tracklist", {"text": "Fisher - Losing It\nMoodymann - Shades Of Jae"}, app.token)
+    assert [s["have"] for s in out["songs"]] == ["yes", "no"]
+    for path, body in (("vote", {"song": "x"}), ("tracklist", {"text": "nothing"}), ("nope", {})):
+        assert _status(base, f"/api/discover/{path}", "POST", {"X-OCDJ-Token": app.token, "Content-Type": "application/json"}, json.dumps(body).encode())[0] == 400
+    assert _status(base, "/api/run", "POST", {"X-OCDJ-Token": app.token, "Content-Type": "application/json"}, b'{"job": "discover", "bins": "x"}')[0] == 400
+
+
+def test_preview_audio_is_passed_through_safely(server, monkeypatch):
+    base, app, p = server
+    app._previews[7] = b"ID3" + b"x" * 997
+    code, h = _status(base, "/api/preview-audio?dz=7", headers={"Range": "bytes=0-9"})
+    assert code == 206 and h["Content-Type"] == "audio/mpeg" and h["Content-Range"] == "bytes 0-9/1000"
+    monkeypatch.setattr("crate.discover.preview_url", lambda http, dz: "")
+    for bad in ("8", "https://evil.example/", "../1", ""):
+        assert _status(base, "/api/preview-audio?dz=" + bad)[0] == 404
+    assert _status(base, "/api/preview-audio?dz=7", headers={"Sec-Fetch-Site": "cross-site"})[0] == 403

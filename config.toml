@@ -77,11 +77,20 @@ user_agent = "dj-crate-tools/0.1 ( https://github.com/traviszane/dj-crate-tools 
 musicbrainz_interval = 1.1   # seconds between requests
 discogs_interval = 1.1       # Discogs allows 60/minute with a personal token
 lastfm_interval = 0.25
-deezer_interval = 0.15       # Deezer allows 50 requests per 5 seconds
+deezer_interval = 0.11       # Deezer allows 50 requests per 5 seconds
+spotify_interval = 0.35
+soundcloud_interval = 0.65
 itunes_interval = 3.1        # iTunes Search allows about 20 per minute
 timeout = 20.0
 # Max genre/style hashtags written per track (origin, language and vibe tags are extra).
 max_genre_tags = 6
+
+[discover]
+# Find new music. Every number has a default in src/crate/discover.py (DEFAULTS); these are the useful ones.
+per_bin = 30           # suggestions kept per bin
+per_artist = 2         # at most this many by one artist in a bin
+new_days = 120         # "New release" = out within this many days
+youtube_searches = 8   # each costs 100 of YouTube's 10,000 free units a day
 
 [playlists]
 # Country and language playlists need at least this many tracks; smaller groups go into

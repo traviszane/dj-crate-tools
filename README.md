@@ -9,12 +9,13 @@ Free to run (MusicBrainz, Discogs, Last.fm, with Deezer and iTunes Search as bac
 | Command | What it does |
 |---|---|
 | `crate service install` | Keep the review app running in the background from login, for a dock icon. `uninstall` / `status` too. |
-| `crate app` | **Start here.** Opens the review app in your browser (local only): see every track's current tags next to what OCDJ proposes, filter and sort by bin, hashtag, origin, language or quality, accept or reject matches, choose bins, skip tracks, then write with a confirmation. Buttons run lookups, the audit, vibes, set roles (opener, booster, maintainer, reset, peak, pivot) and playlists. **Build a set** turns a description or a few clicks (place, shape, genres, length) into an ordered set from songs you own, with lock, swap and reorder, then sends it to Rekordbox as a playlist. |
+| `crate app` | **Start here.** Opens the review app in your browser (local only): see every track's current tags next to what OCDJ proposes, filter and sort by bin, hashtag, origin, language or quality, accept or reject matches, choose bins, skip tracks, then write with a confirmation. Buttons run lookups, the audit, vibes, set roles (opener, booster, maintainer, reset, peak, pivot) and playlists. **Build a set** turns a description or a few clicks (place, shape, genres, length) into an ordered set from songs you own, with lock, swap and reorder, then sends it to Rekordbox as a playlist. **Find new music** suggests songs you don't have. |
+| `crate discover [--bin "House / Dance"] [--list]` | The same suggestions from the command line: songs you don't have, picked from your artists, labels and styles, with the reason for each. |
 | `crate audit [--sample N]` | Spectral check of both folders: Lossless / True 320 / Suspect / Likely transcode / Low bitrate. HTML + CSV. |
 | `crate tag [--limit N] [--vibes] [--write] [--overwrite genre,...]` | Metadata lookups, one genre bucket, #hashtags, country + language, optional Gemini vibes + energy. Dry run unless `--write`. |
 | `crate playlists` | Playlists-only Rekordbox XML (To Sort, genre buckets, HQ Upgrade List, Needs Review, By Language, By Country, Check Origin). |
 | `crate upgrades` | Pairs new HQ files with old copies; swap checklist (Relocate vs re-create cues). |
-| `crate buy-list --from <source>` | `rekordbox:"Name"`, `rules`, `spotify:<url>`, `csv:<file>` -> HTML buy list (Compare button) + CSV. |
+| `crate buy-list --from <source>` | `rekordbox:"Name"`, `rules`, `wants` (your Find new music want list), `spotify:<url>`, `csv:<file>` -> HTML buy list (Compare button) + CSV. |
 | `crate spotify-login` / `crate status` / `crate restore-tags` | Setup and safety. |
 
 ## Setup
@@ -37,7 +38,7 @@ hd_folder = "/Users/you/Music/DJ Library - HD"
 
 Export your Rekordbox library (File > Export Collection in xml format) to `private/rekordbox.xml`.
 
-### Keys (all free, all in `.env`)
+### Keys (all in `.env`; free unless noted)
 
 - `DISCOGS_TOKEN`: discogs.com > Settings > Developers > Generate new token.
 - `LASTFM_API_KEY`: last.fm/api/account/create (only the API key is needed).
@@ -46,6 +47,21 @@ Export your Rekordbox library (File > Export Collection in xml format) to `priva
   `http://127.0.0.1:8888/callback` (Spotify rejects `localhost`); choose Web API; copy the Client ID and
   View client secret. Development mode needs Premium, allows 5 users, and only reads playlists you own or
   collaborate on: copy someone else's playlist into your own first (select all > Add to playlist > New playlist).
+- `YOUTUBE_API_KEY` (optional, for DJ sets in Find new music): console.cloud.google.com > create a project > APIs &
+  Services > Library > YouTube Data API v3 > Enable, then Credentials > Create credentials > API key. Under API
+  restrictions choose YouTube Data API v3 only. A search run uses about 900 of the 10,000 free units a day.
+- `SOUNDCLOUD_CLIENT_ID` / `SOUNDCLOUD_CLIENT_SECRET` (optional): soundcloud.com/you/apps > Register a new application.
+  SoundCloud requires a paid Artist Pro account for this.
+
+## Finding new music
+
+The **Find new music** tab looks at the artists, labels and styles in your bins and asks each source for songs you don't
+have: Deezer (similar artists, mixes, playlists; no key), Spotify (this year's releases on your labels and by your
+artists), Discogs (records collectors want or own most), and with their keys YouTube (tracklists under DJ sets) and
+SoundCloud (related tracks, tracklists under mixes). Every song shows why it was picked and plays a 30-second preview when
+Deezer has one. **Want** keeps it on a want list with store links; **Not for me** hides it; both teach the next search.
+**Check a tracklist** takes pasted text from any set and shows what you're missing. Only official APIs, no scraping, so
+1001Tracklists isn't searched: paste its text instead. Only names of artists, songs, labels and styles are sent out.
 
 ## Reviewing before anything is written
 
@@ -60,7 +76,8 @@ share > Install page as app, or Safari File > Add to Dock. `crate service uninst
 1. **Look up tracks** (button). Results are saved as it goes; you can stop any time.
 2. **Review.** Each row shows the Genre it has now and the bin it will get, the hashtags that will
    go into Comments, origin, language and quality grade. Click a row for the full before/after,
-   the matches it found (with links) and your options. Start with the *Needs review* and *No bin* chips.
+   the matches it found (with links) and your options. The play button on each track plays 30 seconds
+   from its main part; the player at the bottom can jump, set the bin and go to the next song. Start with the *Needs review* and *No bin* chips.
 3. **Decide.** Accept or reject a match, choose a bin, fix country or language, or skip a track.
    The *Tags mixed up* chip lists files whose Artist/Title are scrambled (e.g. no artist and
    Title `Gunk - Overmono`), with the fix OCDJ found; **Fix artist & title** (one track or in bulk)

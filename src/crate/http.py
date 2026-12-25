@@ -6,6 +6,7 @@ Tests replace `Http` with a fake that returns canned JSON; nothing here is used 
 from __future__ import annotations
 
 import json
+import threading
 import time
 from urllib.parse import urlencode, urlparse
 
@@ -23,6 +24,10 @@ class HttpError(RuntimeError):
 
 
 class Http:
+    # Shared by every Http in this process, so two jobs at once still keep to each site's limit.
+    _next: dict[str, float] = {}
+    _lock = threading.Lock()
+
     def __init__(self, config, cache=None):
         lk = config.section("lookups")
         self.user_agent = lk.get("user_agent", "dj-crate-tools")
@@ -33,18 +38,20 @@ class Http:
             "ws.audioscrobbler.com": float(lk.get("lastfm_interval", 0.25)),
             "api.deezer.com": float(lk.get("deezer_interval", 0.15)),
             "itunes.apple.com": float(lk.get("itunes_interval", 3.1)),
+            "api.spotify.com": float(lk.get("spotify_interval", 0.35)),
+            "api.soundcloud.com": float(lk.get("soundcloud_interval", 0.65)),  # about 100 a minute
         }
         self.cache = cache
-        self._last: dict[str, float] = {}
         self._client = None
 
     def _wait(self, host: str) -> None:
         gap = self.intervals.get(host, 0)
-        last = self._last.get(host, 0)
-        delay = last + gap - time.monotonic()
-        if delay > 0:
-            time.sleep(delay)
-        self._last[host] = time.monotonic()
+        if not gap:
+            return
+        with self._lock:  # take the next free slot, then wait for it without holding others up
+            start = max(time.monotonic(), self._next.get(host, 0))
+            self._next[host] = start + gap
+        time.sleep(max(start - time.monotonic(), 0))
 
     def get_json(self, url: str, params: dict | None = None, headers: dict | None = None,
                  cache_ns: str | None = None, retries: int = 4) -> dict:

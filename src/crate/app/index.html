@@ -169,8 +169,33 @@
   .meter b { display: block; height: 100%; background: var(--accent); }
   .acts { display: flex; gap: 4px; }
   #tab-sets summary { cursor: pointer; }
+  td.t .row, h2 .row { display: flex; gap: 10px; align-items: flex-start; }
+  .play { flex: none; width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--card-2); color: var(--fg); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+  .play:hover { border-color: var(--accent); color: var(--accent); }
+  .play svg { width: 13px; height: 13px; fill: currentColor; }
+  .play .ico-pause { display: none; }
+  .play.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .play.on .ico-play { display: none; } .play.on .ico-pause { display: block; }
+  .player { position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; display: none; align-items: center; gap: 12px; padding: 10px 18px; background: var(--card); border-top: 1px solid var(--accent); box-shadow: 0 -8px 24px rgba(0,0,0,.25); }
+  .playing .player { display: flex; }
+  .playing .bulk { bottom: 76px; } .playing aside.drawer { padding-bottom: 110px; }
+  .player .who { flex: 0 1 260px; min-width: 0; background: none; border: 0; text-align: left; cursor: pointer; padding: 0; }
+  .player .who b, .player .who span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .player input[type=range] { flex: 1 1 160px; min-width: 80px; accent-color: var(--accent); cursor: pointer; }
+  @media (max-width: 760px) { .player { flex-wrap: wrap; padding: 10px 12px; } .player .who { flex: 1 1 140px; } .player input[type=range] { order: 9; flex-basis: 100%; }
+    .playing .bulk { bottom: 116px; } .playing aside.drawer { padding-bottom: 150px; } }
+  .srcs { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .srcs b { color: var(--fg); } .srcs .ok { color: var(--ok); } .srcs .off { color: var(--warn); }
+  .why { font-size: 12.5px; color: var(--muted); max-width: 440px; } .why div + div { margin-top: 2px; }
+  .stores { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 12.5px; max-width: 230px; }
+  .play:disabled { opacity: .3; cursor: not-allowed; }
   .busy { opacity: .5; pointer-events: none; }
-  @media (max-width: 760px) { th.hide-sm, td.hide-sm { display: none; } header { padding: 10px 12px; } main { padding: 12px 12px 120px; } }
+  @media (max-width: 760px) {
+    /* Songs you don't have: one card per song on a phone, so the buttons are always in reach. */
+    table.songs, table.songs tbody, table.songs tr, table.songs td { display: block; max-width: none; } table.songs thead { display: none; }
+    table.songs tr { padding: 10px 0; border-bottom: 1px solid var(--line); } table.songs tr td { border: 0; padding: 4px 12px; } table.songs td.hide-sm.keep { display: block; }
+  }
+  @media (max-width: 760px) { th.hide-sm, td.hide-sm { display: none; } header { padding: 10px 12px; } .tabs { flex-wrap: wrap; } .tabs button { white-space: nowrap; } main { padding: 12px 12px 120px; } }
 </style>
 </head>
 <body>
@@ -179,6 +204,7 @@
   <nav class="tabs" role="tablist">
     <button class="tab" data-tab="library" aria-selected="true">Library</button>
     <button class="tab" data-tab="sets" aria-selected="false">Build a set</button>
+    <button class="tab" data-tab="discover" aria-selected="false">Find new music</button>
     <button class="tab" data-tab="genres" aria-selected="false">Unmapped genres <span id="unmappedCount" class="muted"></span></button>
     <button class="tab" data-tab="help" aria-selected="false">How it works</button>
   </nav>
@@ -261,6 +287,23 @@
     <div id="setOut"></div>
   </section>
 
+  <section id="tab-discover" hidden>
+    <div class="panel">
+      <div class="runbar">
+        <button class="btn primary" id="discRun">Find new music</button>
+        <span class="muted" id="discWhen"></span>
+        <div class="progress" id="discProgress" hidden><div><span id="discMsg"></span> <span id="discCount" class="muted mono"></span> <button class="btn" id="discStop" style="padding:2px 8px">Stop</button></div><div class="track"><div class="fill" id="discFill"></div></div></div>
+      </div>
+      <div class="srcs" id="discSources"></div>
+    </div>
+    <details class="panel" id="discPaste"><summary><b>Check a tracklist</b> <span class="muted">Paste one from a DJ set to see which songs you&rsquo;re missing</span></summary>
+      <div class="ask" style="margin-top:12px"><textarea id="discText" maxlength="60000" aria-label="Tracklist" placeholder="00:00 Kerri Chandler - Rain&#10;04:30 Peggy Gou - Starry Night"></textarea><button class="btn primary" id="discCheck">Check it</button></div>
+      <div id="discChecked"></div>
+    </details>
+    <div id="discPicks"></div>
+    <div id="discOut"></div>
+  </section>
+
   <section id="tab-genres" hidden>
     <p class="note">Genres and tags that didn&rsquo;t match any bin, with how many tracks have them. Pick a bin to add the genre to <code>buckets.toml</code>, or Ignore if it isn&rsquo;t a genre. Changes apply right away, with no new lookups.</p>
     <div class="filters">
@@ -282,10 +325,16 @@
     </ol>
     <h3>Finding songs</h3>
     <p>Click a choice in <b>Imported</b>, <b>Genre</b>, <b>Style</b> or <b>Released</b>, and combine them: Pop + 1980s is old pop, Pop + 2020s is new pop. <b>Imported</b> comes from the folder directly inside your DJ Library, such as <code>Import 4_21_26</code>; folders inside that don&rsquo;t count. Search is for finding one song, artist or album.</p>
+    <h3>Listening</h3>
+    <p>Press the play button on any track to hear 30 seconds from its main part. Click the bar at the bottom to hear another part, choose the song&rsquo;s bin right there, then press <b>Next song</b> to go through the list you filtered. It plays from your own files and changes nothing in them.</p>
     <h3>Set roles</h3>
     <p><b>Set roles</b> gives each looked-up song one job in a set: opener, momentum booster, maintainer, energy reset, peak or pivot. OCDJ measures the whole song on this Mac, compares it with songs in the same bin, and asks Gemini twice. When the answers aren&rsquo;t clear, the song goes under <b>Not sure yet</b> and nothing is written. Correct one in its panel, or several at once with Set role: your choice always wins, and OCDJ shows your corrections to the AI so it learns your taste. Change what each role means in <code>roles.toml</code>.</p>
     <h3>Build a set</h3>
     <p>Type what you want or click the choices, and OCDJ plans a running order from songs you own. It sets the energy curve, gives each spot a set role, asks Gemini how well songs suit the mood, then orders them so tempo and key mix. Lock the songs you like, <b>Swap</b> one for the next best fit, or type a change such as &ldquo;make the middle harder&rdquo;. <b>Send to Rekordbox</b> makes a playlist in that order. BPM and key come from Rekordbox once it has analyzed a song, else OCDJ measures them, which is right most of the time but not always. It can&rsquo;t hear clashing vocals or explicit lyrics, so play it through first.</p>
+    <h3>Find new music</h3>
+    <p>OCDJ looks at the artists, labels and styles in your bins and asks each source for songs you don&rsquo;t have, with the reason for every pick. Press play for a 30-second preview. <b>Want</b> puts a song on your want list with store links, and it&rsquo;s marked when the file shows up in your library. <b>Not for me</b> hides it. Both teach the next search. Pick a genre first to search only for that bin. Only names of artists, songs, labels and styles are sent out.</p>
+    <p><b>Check a tracklist</b> takes the text of any set&rsquo;s tracklist, from YouTube, SoundCloud or anywhere else, and shows what you&rsquo;re missing. With a YouTube key you can paste the video&rsquo;s link instead.</p>
+    <p>Deezer needs no key. To turn on more sources, add their keys to the <code>.env</code> file in your OCDJ folder: <code>YOUTUBE_API_KEY</code> (free, from Google Cloud: create a project, turn on YouTube Data API v3, create an API key), and <code>SOUNDCLOUD_CLIENT_ID</code> and <code>SOUNDCLOUD_CLIENT_SECRET</code> (needs SoundCloud&rsquo;s paid Artist Pro). They&rsquo;re used from your next search.</p>
     <h3>What gets written</h3>
     <ul>
       <li><b>Genre</b> becomes one bin. The old genre is kept in Comments as a hashtag. A bin you set yourself is never replaced.</li>
@@ -314,6 +363,18 @@
 
 <aside class="drawer" id="drawer" aria-label="Track details"></aside>
 
+<div class="player" id="player" role="region" aria-label="Player">
+  <button class="play" id="pToggle" aria-label="Pause"></button>
+  <button class="who" id="pWho" title="Open this track"><b id="pTitle"></b><span class="muted" id="pArtist"></span></button>
+  <input type="range" id="pSeek" min="0" max="1" step="0.1" value="0" aria-label="Jump to a part of the song">
+  <span class="mono muted" id="pTime"></span>
+  <select id="pBin" aria-label="Bin for this song"></select>
+  <span class="acts" id="pVote" hidden></span>
+  <button class="btn" id="pNext" title="Play the next song in the list">Next song</button>
+  <button class="btn" id="pClose" aria-label="Close player">&times;</button>
+</div>
+<audio id="audio" preload="none"></audio>
+
 <div class="modal" id="modal"><div class="box" id="modalBox"></div></div>
 <div class="toast" id="toast"></div>
 
@@ -341,6 +402,70 @@ async function api(path, body) {
 }
 function toast(msg) { const t = $("toast"); t.innerHTML = msg; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 6000); }
 
+// ---- player -------------------------------------------------------------------------------
+// Plays SECTION seconds from the song's main part. Click the bar to hear another part.
+const SECTION = 30;
+const PLAY = { key: null, at: 0, stop: 0, start: null, from: "library" };
+const playBtn = (key, name) => `<button class="play" data-play="${esc(key)}" data-name="${esc(name)}" aria-label="Play ${esc(name)}" title="Play a section"><svg class="ico-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg><svg class="ico-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>`;
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+// Songs you don't own yet have keys that start with "new:" and play the 30-second preview.
+const isNew = (key) => String(key).startsWith("new:");
+const songOf = (key) => (isNew(key) ? DISC.byId[key.slice(4)] : DATA.byKey[key]);
+// The list being listened through: the filtered library, the set on screen, or the suggestions.
+const playList = () => (PLAY.from === "sets" ? SET.songs : PLAY.from === "discover" ? DISC.view.filter(canHear).map((x) => "new:" + x.id)
+  : PLAY.from === "checked" ? DISC.checked.filter((x) => x.have === "no").map((x) => "new:" + x.id) : VIEW.map((r) => r.key));
+async function playKey(key, from) {
+  const r = songOf(key); if (!r) return toast("That song isn't in the list any more.");
+  if (from) PLAY.from = from;
+  const a = $("audio"), i = playList().indexOf(key);
+  if (i >= 0) PLAY.at = i;
+  PLAY.key = key; PLAY.start = isNew(key) ? 0 : r.listen_from || null; PLAY.stop = Infinity;
+  playerInfo();
+  if (isNew(key) && !r.dz) {
+    a.pause(); r.dz = (await api("/api/discover/preview", { artist: r.artist, title: r.title }).catch(() => ({}))).dz;
+    if (PLAY.key !== key) return;  // another song was started meanwhile
+    if (!r.dz) { syncPlay(); return toast(`No preview found for &ldquo;${esc(r.title)}&rdquo;.`); }
+  }
+  a.src = isNew(key) ? "/api/preview-audio?dz=" + encodeURIComponent(r.dz) : "/api/audio?key=" + encodeURIComponent(key);
+  a.play().catch(() => {});  // problems are reported by the error event
+  syncPlay();
+}
+function togglePlay(key, from) {
+  const a = $("audio");
+  if (key !== PLAY.key) return playKey(key, from);
+  if (!a.paused) return a.pause();
+  if (a.currentTime >= PLAY.stop - 0.3 || a.ended) return playFrom(PLAY.start || 0);  // section is over: hear it again
+  a.play().catch(() => {});
+}
+function playFrom(t) { const a = $("audio"); PLAY.stop = t + SECTION; a.currentTime = t; a.play().catch(() => {}); }
+function nextSong() {
+  // Choosing a bin can take the song out of a filtered list; the one that moved up is then next.
+  const list = playList(), i = list.indexOf(PLAY.key), key = list[i >= 0 ? i + 1 : PLAY.at];
+  if (!key) return toast("That was the last song in this list.");
+  if (PLAY.from === "library" && !$("tab-library").hidden) {
+    const p = Math.floor(list.indexOf(key) / PAGE); if (p !== page) { page = p; render(); }
+  }
+  playKey(key);
+}
+function closePlayer() { const a = $("audio"); PLAY.key = null; a.pause(); a.removeAttribute("src"); a.load(); document.body.classList.remove("playing"); syncPlay(); }
+function playerInfo() {
+  const r = PLAY.key && songOf(PLAY.key); if (!r) return;
+  $("pTitle").textContent = r.title + (r.mix ? ` (${r.mix})` : ""); $("pArtist").textContent = r.artist || "Unknown artist";
+  const fresh = isNew(PLAY.key); $("pBin").hidden = fresh; $("pVote").hidden = !fresh;
+  document.body.classList.add("playing");
+  if (fresh) { $("pVote").innerHTML = voteBtns(r); return; }
+  $("pBin").innerHTML = `<option value="">${r.decision.bucket ? "Automatic bin" : r.bucket ? `Bin: ${esc(r.bucket)}` : "Choose a bin…"}</option>` +
+    DATA.buckets.map((b) => `<option value="${esc(b)}" ${r.decision.bucket === b ? "selected" : ""}>${esc(b)}</option>`).join("");
+}
+function syncPlay() {
+  const on = !!PLAY.key && !$("audio").paused;
+  document.querySelectorAll("[data-play]").forEach((b) => {
+    const me = on && b.dataset.play === PLAY.key;
+    b.classList.toggle("on", me); b.setAttribute("aria-label", `${me ? "Pause" : "Play"} ${b.dataset.name}`);
+  });
+  $("pToggle").classList.toggle("on", on); $("pToggle").setAttribute("aria-label", on ? "Pause" : "Play");
+}
+
 async function load() {
   DATA = await api("/api/library");
   const keyed = {}; DATA.rows.forEach((r) => (keyed[r.key] = r)); DATA.byKey = keyed;
@@ -353,6 +478,7 @@ async function load() {
   fillSelect($("fGrade"), used("grade").map((g) => [g, g]), 1);
   warnings(); chips(); picks(); render(); genres(); job(DATA.job);
   if (openKey && DATA.byKey[openKey]) openDrawer(openKey);
+  playerInfo();
 }
 function fillSelect(sel, opts, keep) {
   const v = sel.value; while (sel.options.length > keep) sel.remove(keep);
@@ -460,7 +586,7 @@ function render() {
   $("rows").innerHTML = slice.map(rowHtml).join("") || `<tr><td colspan="10" class="muted" style="padding:24px">No tracks match these filters.</td></tr>`;
   $("pageInfo").textContent = `${VIEW.length.toLocaleString()} tracks · page ${page + 1} of ${pages}`;
   $("selAll").checked = slice.length && slice.every((r) => selected.has(r.key));
-  bulkBar();
+  bulkBar(); syncPlay();
 }
 function rowHtml(r) {
   const g = r.current.genre, ng = nextGenre(r), changeG = r.changes.genre !== undefined;
@@ -475,7 +601,7 @@ function rowHtml(r) {
   const grade = r.grade ? `<span class="${GRADE_CLASS[r.grade] || ""}">${esc(GRADE_SHORT[r.grade] || r.grade)}</span>` : `<span class="muted">—</span>`;
   return `<tr data-key="${esc(r.key)}" class="${selected.has(r.key) ? "sel" : ""}">
     <td class="selcell"><input type="checkbox" data-sel="${esc(r.key)}" ${selected.has(r.key) ? "checked" : ""} aria-label="Select"></td>
-    <td class="t"><div>${esc(r.title)}${r.mix ? ` <span class="muted">(${esc(r.mix)})</span>` : ""}</div><div class="a">${esc(r.artist)}</div></td>
+    <td class="t"><div class="row">${playBtn(r.key, r.title)}<div><div>${esc(r.title)}${r.mix ? ` <span class="muted">(${esc(r.mix)})</span>` : ""}</div><div class="a">${esc(r.artist)}</div></div></div></td>
     <td>${st}${dec}${written}</td>
     <td>${genre}${kept}</td>
     <td title="${esc(r.role.reason || "")}">${r.role.role ? `${esc(roleName(r.role.role))}${unsure(r) ? ' <span class="muted">(a guess)</span>' : ""}${r.role.also.length ? `<div class="muted" style="font-size:12px">also ${esc(r.role.also.map(roleName).join(", ").toLowerCase())}</div>` : ""}` : '<span class="muted">—</span>'}</td>
@@ -508,7 +634,7 @@ function openDrawer(key) {
   $("drawer").innerHTML = `
     <button class="btn close" data-act="close">Close</button>
     <span class="label">${esc(STATUS_LABEL[r.status])}${r.confidence ? ` · ${Math.round(r.confidence * 100)}% confident` : ""}</span>
-    <h2>${esc(r.title)}${r.mix ? ` <span class="muted">(${esc(r.mix)})</span>` : ""}</h2>
+    <h2><span class="row">${playBtn(r.key, r.title)}<span>${esc(r.title)}${r.mix ? ` <span class="muted">(${esc(r.mix)})</span>` : ""}</span></span></h2>
     <div class="muted">${esc(r.artist)}</div>
     <div class="note mono" style="word-break:break-all">${esc(r.path)}${r.in_rekordbox ? " · in Rekordbox" : " · not in Rekordbox yet"}${r.wav ? " · WAV: tags are never written" : ""}</div>
     ${r.status === "not_looked_up" ? `<p class="note">Not looked up yet. Click <b>Look up tracks</b> to fetch genres, label and origin for it.</p>` : ""}
@@ -546,7 +672,7 @@ function openDrawer(key) {
     </div>
     ${r.vibes.length ? `<p class="note">Vibes: ${r.vibes.map(esc).join(", ")}${r.energy ? ` · energy ${r.energy}/5` : ""}</p>` : ""}
     ${r.playlists.length ? `<p class="note">Rekordbox playlists: ${r.playlists.map(esc).join(", ")}</p>` : ""}`;
-  $("drawer").classList.add("on");
+  $("drawer").classList.add("on"); syncPlay();
 }
 function closeDrawer() { $("drawer").classList.remove("on"); openKey = null; }
 
@@ -591,6 +717,7 @@ function job(j) {
   const running = j && j.running;
   document.querySelectorAll("[data-job]").forEach((b) => (b.disabled = !!running));
   $("progress").hidden = !(j && j.name);
+  discJob(j, running);
   if (!j || !j.name) return;
   $("jobMsg").textContent = j.error ? `${j.name}: ${j.error}` : `${j.message}`;
   $("jobCount").textContent = j.total ? `${j.done}/${j.total}` : "";
@@ -662,7 +789,7 @@ function setOut() {
   const move = (m) => (m ? `<span class="mv-${m.grade}">${{ smooth: "Smooth", fine: "Fine", careful: "Careful", cut: "Hard cut" }[m.grade]}</span><div class="muted" style="font-size:12px">${esc(m.tempo)}, ${esc(m.keys)}</div>` : '<span class="muted">—</span>');
   const rows = o.songs.map((s, i) => `<tr class="setrow ${SET.locked.has(s.key) ? "locked" : ""}" data-i="${i}">
     <td class="mono muted">${clock(s.at)}</td>
-    <td class="t"><b>${esc(s.title)}</b><div class="a">${esc(s.artist || "Unknown artist")}${s.year ? ` &middot; ${s.year}` : ""}</div></td>
+    <td class="t"><div class="row">${playBtn(s.key, s.title)}<div><b>${esc(s.title)}</b><div class="a">${esc(s.artist || "Unknown artist")}${s.year ? ` &middot; ${s.year}` : ""}</div></div></div></td>
     <td class="mono">${Number(s.bpm).toFixed(s.bpm % 1 ? 1 : 0)}</td><td class="mono">${esc(s.camelot || "?")}</td>
     <td>${move(s.move)}</td>
     <td class="hide-sm"><span class="meter"><b style="width:${s.energy}%"></b></span>${s.energy}</td>
@@ -671,7 +798,7 @@ function setOut() {
     <td><div class="acts"><button class="btn" data-set="lock" aria-pressed="${SET.locked.has(s.key)}" title="Keep this song here when you rebuild">${SET.locked.has(s.key) ? "Locked" : "Lock"}</button>
       <button class="btn" data-set="swap">Swap</button><button class="btn" data-set="up" aria-label="Move up" ${i ? "" : "disabled"}>&uarr;</button><button class="btn" data-set="down" aria-label="Move down" ${i < o.songs.length - 1 ? "" : "disabled"}>&darr;</button>
       <button class="btn" data-set="remove" title="Take it out and don't suggest it again for this set">Remove</button></div></td></tr>` +
-    (SET.swap && SET.swap.at === i ? `<tr class="swaprow"><td></td><td colspan="8">${SET.swap.songs.length ? SET.swap.songs.map((a) => `<div class="pick"><button class="btn" data-set="use" data-v="${esc(a.key)}">Use</button> <b>${esc(a.title)}</b> <span class="muted">${esc(a.artist)} &middot; <span class="mono">${Math.round(a.bpm)} ${esc(a.camelot)}</span> &middot; energy ${a.energy} &middot; ${esc(ROLE_SHORT(a.role))} &middot; in: ${a.into ? `<span class="mv-${a.into.grade}">${a.into.grade}</span>` : "first song"}, out: ${a.out ? `<span class="mv-${a.out.grade}">${a.out.grade}</span>` : "last song"}</span></div>`).join("") : '<span class="muted">Nothing else in your library fits here.</span>'} <button class="btn" data-set="noswap">Close</button></td></tr>` : "")).join("");
+    (SET.swap && SET.swap.at === i ? `<tr class="swaprow"><td></td><td colspan="8">${SET.swap.songs.length ? SET.swap.songs.map((a) => `<div class="pick"><button class="btn" data-set="use" data-v="${esc(a.key)}">Use</button> ${playBtn(a.key, a.title)} <b>${esc(a.title)}</b> <span class="muted">${esc(a.artist)} &middot; <span class="mono">${Math.round(a.bpm)} ${esc(a.camelot)}</span> &middot; energy ${a.energy} &middot; ${esc(ROLE_SHORT(a.role))} &middot; in: ${a.into ? `<span class="mv-${a.into.grade}">${a.into.grade}</span>` : "first song"}, out: ${a.out ? `<span class="mv-${a.out.grade}">${a.out.grade}</span>` : "last song"}</span></div>`).join("") : '<span class="muted">Nothing else in your library fits here.</span>'} <button class="btn" data-set="noswap">Close</button></td></tr>` : "")).join("");
   $("setOut").innerHTML = `<div class="panel">
     <div class="runbar"><b style="font-size:18px">${o.songs.length} songs, ${o.minutes} minutes</b><span class="muted">${o.smooth} of ${o.moves} transitions mix easily</span><span class="grow"></span>
       <button class="btn" data-set="shuffle" title="A different version. Locked songs stay.">Try another version</button><button class="btn primary" data-set="export">Send to Rekordbox&hellip;</button></div>
@@ -679,6 +806,7 @@ function setOut() {
     ${(o.notes || []).map((n) => `<p class="note">${esc(n)}</p>`).join("")}
     <div class="ask"><input id="setChange" maxlength="500" aria-label="Change the set" placeholder="Change it: &ldquo;make the middle harder&rdquo;, &ldquo;less pop&rdquo;, &ldquo;add some Robyn&rdquo;"><button class="btn" data-set="change">Change it</button></div></div>
     <div class="tablewrap"><table><thead><tr><th class="nosort">Time</th><th class="nosort">Song</th><th class="nosort">BPM</th><th class="nosort">Key</th><th class="nosort">Into it</th><th class="nosort hide-sm">Energy</th><th class="nosort hide-sm">Set role</th><th class="nosort hide-sm">Genre</th><th class="nosort"></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  syncPlay();
 }
 async function setWork(message, fn) {
   if (SET.busy) return;
@@ -766,6 +894,102 @@ function exportSet() {
   });
 }
 
+// --- Find new music ----------------------------------------------------------------------------
+const DISC = { data: null, byId: {}, view: [], checked: [], show: "", bin: "", kind: "", decade: "", shown: 50 };
+async function openDisc() {
+  if (!DISC.data) { $("discOut").innerHTML = `<div class="panel muted">Loading&hellip;</div>`; DISC.data = await api("/api/discover/state", {}); indexDisc(); }
+  discRender();
+}
+function indexDisc() {
+  const d = DISC.data; DISC.byId = {};
+  [...DISC.checked, ...d.wants, ...d.items].forEach((x) => (DISC.byId[x.id] = x));
+}
+const kindsOf = (x) => [...new Set((x.ev || []).map((e) => DISC.data.kinds[e.kind]).filter(Boolean))];
+const DISC_PICKS = { show: (x, v) => (v === "new" ? x.new : true), bin: (x, v) => x.bin === v, kind: (x, v) => kindsOf(x).includes(v), decade: (x, v) => decadeOf(x.year) === v };
+const discPass = (x, except) => Object.keys(DISC_PICKS).every((k) => k === except || !DISC[k] || DISC_PICKS[k](x, DISC[k]));
+const voteOf = (x) => (DISC.data.wants.some((w) => w.id === x.id) ? "want" : x.voted || "");
+const voteBtns = (x) => `<button class="btn ${voteOf(x) === "want" ? "primary" : ""}" data-vote="want" data-id="${esc(x.id)}" aria-pressed="${voteOf(x) === "want"}">${voteOf(x) === "want" ? "On your list" : "Want"}</button><button class="btn" data-vote="no" data-id="${esc(x.id)}" aria-pressed="${voteOf(x) === "no"}">Not for me</button>`;
+const link = (url, name) => (safeUrl(url) ? `<a href="${esc(safeUrl(url))}" target="_blank" rel="noopener noreferrer">${esc(name)}</a>` : "");
+const SRC_NAME = (u) => ["youtube", "soundcloud", "spotify", "discogs", "deezer"].filter((s) => String(u).includes(s)).map((s) => ({ youtube: "Watch the set", soundcloud: "SoundCloud", spotify: "Spotify", discogs: "Discogs", deezer: "Deezer" }[s]))[0] || "Open";
+const storeLinks = (x) => `<div class="stores">${Object.entries(x.links || {}).map(([n, u]) => link(u, n)).join("")}</div>`;
+// A song from a pasted tracklist hasn't been looked up yet: pressing play does that.
+const canHear = (x) => !!x.dz || !(x.sources || []).length;
+const discPlay = (x) => (canHear(x) ? playBtn("new:" + x.id, x.title) : `<button class="play" disabled title="No preview for this one" aria-label="No preview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg></button>`);
+function discRow(x) {
+  const out = [...new Set([x.deezer, x.url])].filter(Boolean).map((u) => link(u, SRC_NAME(u))).join(" &middot; ");
+  return `<tr class="setrow" data-id="${esc(x.id)}"><td class="t"><div class="row">${discPlay(x)}<div><b>${esc(x.title)}</b><div class="a">${esc(x.artist)}</div>${x.have ? '<span class="badge s-matched">You have it now</span>' : x.new ? '<span class="badge s-matched">New release</span>' : ""}</div></div></td>
+    <td>${esc(x.bin || "—")}</td><td><div class="why">${(x.ev || []).slice(0, 2).map((e) => `<div>${esc(e.why)}</div>`).join("") || "—"}</div></td>
+    <td class="hide-sm mono" style="font-size:12px;white-space:nowrap">${esc(x.date || "—")}</td><td class="hide-sm keep">${storeLinks(x)}<div style="font-size:12.5px;margin-top:3px">${out}</div></td><td><div class="acts">${voteBtns(x)}</div></td></tr>`;
+}
+const discTable = (rows) => `<div class="tablewrap"><table class="songs"><thead><tr><th class="nosort">Song</th><th class="nosort">Genre</th><th class="nosort">Why</th><th class="nosort hide-sm">Released</th><th class="nosort hide-sm">Buy or open</th><th class="nosort"></th></tr></thead><tbody>${rows.map(discRow).join("")}</tbody></table></div>`;
+function discRender() {
+  const d = DISC.data; if (!d) return;
+  const KEY_HELP = { youtube: "free key needed", soundcloud: "needs a paid Artist Pro account", discogs: "key needed", spotify: "key needed" };
+  $("discSources").innerHTML = d.sources.map((s) => `<span title="${esc(s.on ? "" : `Add ${s.keys.join(" and ")} to the .env file. See How it works.`)}"><b>${esc(s.name)}</b> ${s.error ? `<span class="off">${esc(s.error)}</span>` : s.on ? '<span class="ok">on</span>' : `<span class="off">off: ${esc(KEY_HELP[s.id] || "key needed")}</span>`}</span>`).join("");
+  $("discRun").textContent = d.time ? "Find more" : "Find new music"; if (DISC.bin) $("discRun").textContent += ` in ${DISC.bin}`;
+  $("discWhen").textContent = d.time ? `Last searched ${new Date(d.time * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric" })}. Takes a few minutes.` : "Looks at your artists, labels and styles, then asks each source for songs you don't have. Takes a few minutes.";
+  const wants = DISC.show === "want", base = wants ? d.wants : d.items;
+  const pills = (kind, list, label) => {
+    const pool = base.filter((x) => discPass(x, kind));
+    const items = list.map(([v, t]) => [v, t, v === "want" ? d.wants.length : (kind === "show" ? d.items.filter((x) => discPass(x, "show")) : pool).filter((x) => DISC_PICKS[kind](x, v)).length]).filter(([v, , n]) => n || DISC[kind] === v || v === "want");
+    return items.length ? `<div class="pick"><span class="label">${label}</span><button class="pill" data-dpick="${kind}" data-v="" aria-pressed="${!DISC[kind]}">All</button>` + items.map(([v, t, n]) => `<button class="pill" data-dpick="${kind}" data-v="${esc(v)}" aria-pressed="${DISC[kind] === v}">${esc(t)}<i>${n.toLocaleString()}</i></button>`).join("") + "</div>" : "";
+  };
+  const decades = [...new Set(base.map((x) => decadeOf(x.year)).filter(Boolean))].sort((a, b) => (a[0] === "B" ? 1 : b[0] === "B" ? -1 : b.localeCompare(a)));
+  $("discPicks").innerHTML = d.items.length || d.wants.length ? pills("show", [["new", "New releases"], ["want", "Want list"]], "Show") + pills("bin", DATA.buckets.map((b) => [b, b]), "Genre") +
+    pills("kind", [...new Set(Object.values(d.kinds))].map((k) => [k, k]), "Found through") + pills("decade", decades.map((x) => [x, x]), "Released") : "";
+  DISC.view = base.filter((x) => discPass(x)).sort((a, b) => (wants ? 0 : b.score - a.score));
+  const rows = DISC.view.slice(0, DISC.shown);
+  $("discOut").innerHTML = rows.length ? discTable(rows) + (DISC.view.length > rows.length ? `<div class="pager"><button class="btn" id="discMore">Show ${Math.min(50, DISC.view.length - rows.length)} more</button></div>` : "")
+    : `<div class="panel muted">${wants ? "Nothing on your want list yet. Press Want on a song and it shows up here with store links." : d.items.length ? "No suggestions match these choices." : "No suggestions yet. Press Find new music."}</div>`;
+  if (DISC.checked.length) checkedRender();
+  playerInfo(); syncPlay();
+}
+function discJob(j, running) {
+  const mine = j && j.name === "discover";
+  $("discRun").disabled = !!running; $("discProgress").hidden = !(mine && (running || j.error));
+  if (!mine) return;
+  $("discMsg").textContent = j.error || j.message; $("discCount").textContent = j.total ? `${j.done}/${j.total}` : ""; $("discStop").hidden = !running;
+  $("discFill").style.width = j.total ? `${(100 * j.done) / j.total}%` : "8%";
+}
+async function voteSong(id, value) {
+  const x = DISC.byId[id], d = DISC.data; if (!x) return;
+  const next = voteOf(x) === value ? "" : value;  // pressing it again undoes it
+  try { await api("/api/discover/vote", { song: x, vote: next }); } catch (err) { return toast("Couldn't save: " + esc(err.message)); }
+  const wasPlaying = PLAY.key === "new:" + id && !$("audio").paused, i = playList().indexOf("new:" + id);
+  if (i >= 0) PLAY.at = i;
+  d.wants = d.wants.filter((w) => w.id !== id); x.voted = next;
+  const inItems = d.items.some((w) => w.id === id);
+  if (next === "want") d.wants.unshift(x);
+  if (next && inItems) d.items = d.items.filter((w) => w.id !== id);
+  if (!next && !inItems && x.score) d.items.push(x);
+  discRender();
+  if (next === "no") {
+    if (wasPlaying) nextSong();
+    toast(`Got it. OCDJ will suggest less like that. <button class="btn" data-vote="no" data-id="${esc(id)}">Undo</button>`);
+  } else if (next === "want") toast("Added to your want list.");
+}
+function checkedRender() {
+  const list = DISC.checked, n = (h) => list.filter((x) => x.have === h).length;
+  $("discChecked").innerHTML = `<p class="note"><b>${n("no")} missing</b>, ${n("yes")} you have${n("maybe") ? `, ${n("maybe")} to check by ear` : ""}${DISC.checkedName ? ` &middot; ${esc(DISC.checkedName)}` : ""}</p>
+    <div class="tablewrap"><table class="songs"><tbody>${list.map((x) => `<tr class="setrow"><td class="t"><div class="row">${x.have === "no" ? playBtn("new:" + x.id, x.title) : playBtn(x.yours.key, x.title)}<div><b>${esc(x.title)}</b><div class="a">${esc(x.artist)}</div></div></div></td>
+      <td>${x.have === "yes" ? '<span class="badge s-matched">You have it</span>' : x.have === "maybe" ? `<span class="badge s-needs_review">Maybe</span><div class="why">Yours: ${esc(x.yours.name)}</div>` : '<span class="badge s-not_found">Missing</span>'}</td>
+      <td class="hide-sm keep">${x.have === "yes" ? "" : storeLinks(x)}</td><td>${x.have === "yes" ? "" : `<div class="acts">${voteBtns(x)}</div>`}</td></tr>`).join("")}</tbody></table></div>`;
+}
+$("discRun").onclick = async () => { try { job(await api("/api/run", { job: "discover", bins: DISC.bin ? [DISC.bin] : null })); } catch (e) { toast(esc(e.message)); } };
+$("discStop").onclick = () => api("/api/stop", {});
+$("discCheck").onclick = async () => {
+  const text = $("discText").value.trim(); if (!text) return toast("Paste a tracklist first.");
+  $("discCheck").disabled = true;
+  try { const r = await api("/api/discover/tracklist", { text }); DISC.checked = r.songs; DISC.checkedName = r.name; indexDisc(); checkedRender(); syncPlay(); }
+  catch (err) { toast(esc(err.message.replace(/^\w+Error: /, ""))); } finally { $("discCheck").disabled = false; }
+};
+document.addEventListener("click", (e) => {
+  const v = e.target.closest("[data-vote]"); if (v) { voteSong(v.dataset.id, v.dataset.vote); return; }
+  if (e.target.closest("#discMore")) { DISC.shown += 50; discRender(); return; }
+  const p = e.target.closest("[data-dpick]"); if (!p) return;
+  const k = p.dataset.dpick; DISC[k] = DISC[k] === p.dataset.v ? "" : p.dataset.v; DISC.shown = 50; discRender();
+});
+
 async function pollJob() {
   const j = await api("/api/job"); job(j);
   if (!j.running) {
@@ -775,6 +999,7 @@ async function pollJob() {
     else if (j.name === "suggest" && j.result) toast(`Suggested a bin for ${j.result.suggested} genre(s).${j.result.ai ? "" : " Based on your songs only: turn on Gemini for better ones."} ${esc(j.result.note || "")}`);
     else if (j.name === "roles" && j.result) toast(`Set role chosen for ${j.result.tracks.toLocaleString()} song(s). ${esc(j.result.note || "")} ${j.result.waiting_for_lookup ? `${j.result.waiting_for_lookup.toLocaleString()} songs need Look up tracks first.` : ""}`);
     else if (j.name === "beatkey" && j.result) { toast(`Measured BPM and key for ${j.result.tracks.toLocaleString()} song(s).`); if (!$("tab-sets").hidden) openSets(); }
+    else if (j.name === "discover" && j.result) { toast(`${j.result.added.toLocaleString()} new suggestion${j.result.added === 1 ? "" : "s"}. ${esc(j.result.problems.join(" "))}`); DISC.data = null; if (!$("tab-discover").hidden) openDisc().catch((err) => toast(esc(err.message))); }
     else if (j.name === "vibes" && j.result) toast(`Vibes added to ${j.result.tracks} track(s). ${esc((j.result.notes || []).slice(-1)[0] || "")}`);
     await load();
   } else if (j.done && j.done % 25 === 0) { load(); }
@@ -810,12 +1035,42 @@ async function mapGenres(list) {
 }
 
 // ---- wiring -------------------------------------------------------------------------------
+$("pToggle").innerHTML = playBtn("", "").replace(/^<button[^>]*>|<\/button>$/g, "");
+$("pToggle").onclick = () => togglePlay(PLAY.key);
+$("pWho").onclick = () => { if (!isNew(PLAY.key)) openDrawer(PLAY.key); };
+$("pNext").onclick = nextSong;
+$("pClose").onclick = closePlayer;
+$("pBin").onchange = (e) => decide([PLAY.key], { bucket: e.target.value });
+$("pSeek").addEventListener("input", (e) => { PLAY.seeking = true; $("pTime").textContent = mmss(+e.target.value); });
+$("pSeek").addEventListener("change", (e) => { PLAY.seeking = false; playFrom(+e.target.value); });
+$("audio").addEventListener("loadedmetadata", () => {
+  const a = $("audio"), d = isFinite(a.duration) ? a.duration : 0;
+  $("pSeek").max = d || 1;
+  // Not measured yet: a third of the way in is usually past the intro.
+  const t = PLAY.start ?? d / 3; PLAY.start = Math.max(0, Math.min(t, d - SECTION)); PLAY.stop = isNew(PLAY.key) ? Infinity : PLAY.start + SECTION;
+  a.currentTime = PLAY.start;
+});
+$("audio").addEventListener("timeupdate", () => {
+  const a = $("audio"); if (!PLAY.key) return;
+  if (!PLAY.seeking) { $("pSeek").value = a.currentTime; $("pTime").textContent = `${mmss(a.currentTime)} / ${mmss(a.duration || 0)}`; }
+  if (a.currentTime >= PLAY.stop && !a.paused) a.pause();
+});
+["play", "pause", "ended"].forEach((n) => $("audio").addEventListener(n, syncPlay));
+$("audio").addEventListener("error", () => {
+  if (!PLAY.key) return;
+  const r = songOf(PLAY.key); syncPlay();
+  if (isNew(PLAY.key)) return toast(`Couldn't load the preview of &ldquo;${esc(r ? r.title : "this song")}&rdquo;. Try again in a moment.`);
+  toast(`Can't play &ldquo;${esc(r ? r.title : "this song")}&rdquo;. The file may be blank, damaged or moved.`);
+});
 document.addEventListener("click", (e) => {
+  const pl = e.target.closest("[data-play]");
+  if (pl) { togglePlay(pl.dataset.play, pl.closest("#discChecked") ? "checked" : pl.closest("#tab-discover") ? "discover" : pl.closest("#tab-sets") ? "sets" : pl.closest("#rows") ? "library" : ""); return; }
   const tab = e.target.closest(".tab");
   if (tab) {
     document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-selected", t === tab));
-    ["library", "sets", "genres", "help"].forEach((n) => ($("tab-" + n).hidden = n !== tab.dataset.tab));
+    ["library", "sets", "discover", "genres", "help"].forEach((n) => ($("tab-" + n).hidden = n !== tab.dataset.tab));
     if (tab.dataset.tab === "sets") openSets().catch((err) => toast(esc(err.message)));
+    if (tab.dataset.tab === "discover") openDisc().catch((err) => toast(esc(err.message)));
     return;
   }
   const c = e.target.closest("[data-chip]");

@@ -2,6 +2,7 @@
 
 Sources (repeat --from to combine):
   rekordbox:"Playlist Name"   tracks in a Rekordbox playlist (from the export or read-only DB)
+  wants                       songs marked Want under Find new music in the app
   rules                       Rekordbox tracks matching the play-count / rating / grade rules
   spotify:<playlist url>      a playlist you own (Spotify Web API)
   csv:<file>                  artist, title, mix columns (e.g. an Exportify export)
@@ -58,12 +59,12 @@ def rules_from(config, played_min=None, rating_min=None, grades=None, combine=No
 
 def parse_source(spec: str) -> tuple[str, str]:
     spec = spec.strip()
-    if spec == "rules":
-        return "rules", ""
+    if spec in ("rules", "wants"):
+        return spec, ""
     kind, _, value = spec.partition(":")
     kind = kind.lower()
     if kind not in {"rekordbox", "spotify", "csv"} or not value:
-        raise ValueError(f"Unknown source {spec!r}. Use rekordbox:\"Name\", rules, spotify:<url> or csv:<file>.")
+        raise ValueError(f"Unknown source {spec!r}. Use rekordbox:\"Name\", rules, wants, spotify:<url> or csv:<file>.")
     return kind, value.strip().strip('"').strip("'")
 
 
@@ -83,7 +84,7 @@ class Entry:
 
 
 def collect(sources: list[str], config, library: list[Track], rules: Rules, spotify_api=None,
-            log=print) -> tuple[list[Entry], list[str]]:
+            log=print, cache=None) -> tuple[list[Entry], list[str]]:
     from .spotify import read_csv_playlist, read_spotify_playlist
 
     m = config.section("matching")
@@ -121,12 +122,16 @@ def collect(sources: list[str], config, library: list[Track], rules: Rules, spot
                 meta, wanted = read_spotify_playlist(
                     spotify_api, value, on_page=lambda n, total: log(f"  Spotify: {n}/{total} tracks read"))
                 label = f"spotify:{meta.get('name') or meta['id']}"
+            elif kind == "wants":
+                from .discover import wanted_tracks
+
+                wanted, label = wanted_tracks(cache), "wants"
             else:
                 wanted = read_csv_playlist(Path(value).expanduser())
                 label = f"csv:{Path(value).name}"
             for w in wanted:
                 best = matcher.best(w.parsed, 5)
-                e = Entry(track=w, source=label, reasons=["in playlist"])
+                e = Entry(track=w, source=label, reasons=["on your want list" if kind == "wants" else "in playlist"])
                 e.copies = [(b.score, b.item) for b in best if b.score >= hi]
                 if not e.copies:
                     e.maybe = [(b.score, b.item) for b in best if b.score >= lo][:2]
@@ -143,7 +148,7 @@ def build(sources: list[str], config, cache, rules: Rules | None = None, spotify
           library: list[Track] | None = None, audit: bool = True, log=print) -> dict:
     rules = rules or rules_from(config)
     library = library if library is not None else load_library(config, cache)
-    entries, notes = collect(sources, config, library, rules, spotify_api, log)
+    entries, notes = collect(sources, config, library, rules, spotify_api, log, cache)
 
     paths = sorted({c.path for e in entries for _, c in e.copies if c.path and Path(c.path).exists()})
     grades: dict[str, dict] = {}

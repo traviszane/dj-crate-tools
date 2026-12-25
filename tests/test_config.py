@@ -52,3 +52,22 @@ def test_dotenv_loaded_without_overriding_real_env(project, monkeypatch):
     assert os.environ["TEMPLATE_TEST_A"] == "from_env"
     assert os.environ["TEMPLATE_TEST_B"] == "quoted"
     monkeypatch.delenv("TEMPLATE_TEST_B")
+
+
+def test_a_key_filled_in_later_is_picked_up(tmp_path, monkeypatch):
+    import os
+
+    from crate.config import load_env
+
+    monkeypatch.delenv("SOME_KEY", raising=False)
+    env = tmp_path / ".env"
+    env.write_text("SOME_KEY=\n")
+    load_env(env)
+    assert not os.environ.get("SOME_KEY")
+    env.write_text("SOME_KEY='abc'\n")
+    load_env(env)
+    assert os.environ["SOME_KEY"] == "abc"
+    env.write_text("SOME_KEY=other\n")
+    load_env(env)
+    assert os.environ["SOME_KEY"] == "abc"  # a value already set wins
+    monkeypatch.delenv("SOME_KEY")

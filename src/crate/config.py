@@ -111,7 +111,10 @@ def load_env(path: Path) -> None:
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, value = line.split("=", 1)
-        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+        key, value = key.strip(), value.strip().strip('"').strip("'")
+        # An empty line isn't a value: a key filled in later is picked up without a restart.
+        if value and not os.environ.get(key):
+            os.environ[key] = value
 
 
 def load_config(path: Path | str | None = None) -> Config:

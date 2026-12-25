@@ -10,6 +10,7 @@ per-session token that only the app page knows, so other websites can't drive it
 
 from __future__ import annotations
 
+import io
 import json
 import re
 import secrets
@@ -19,7 +20,7 @@ import traceback
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from .cache import open_cache
 from .config import load_config
@@ -38,9 +39,35 @@ SECURITY_HEADERS = {
     "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
 }
 CSP = ("default-src 'none'; script-src 'nonce-{nonce}'; style-src 'self' 'unsafe-inline'; "
-       "img-src 'self' data:; connect-src 'self'; manifest-src 'self'; font-src 'self'; "
+       "img-src 'self' data:; media-src 'self'; connect-src 'self'; manifest-src 'self'; font-src 'self'; "
        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+AUDIO_TYPES = {".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".aac": "audio/aac", ".wav": "audio/wav", ".flac": "audio/flac",
+               ".aif": "audio/aiff", ".aiff": "audio/aiff", ".ogg": "audio/ogg"}
 STATUS_ORDER = ["needs_review", "not_found", "rejected", "matched", "not_looked_up"]
+
+
+def best_part(shape: dict | None) -> int:
+    """Second where the song first gets near its loudest, from its measured energy curve (0 = unknown)."""
+    curve = [int(c) for c in (shape or {}).get("energy_curve", "")]
+    if not curve:
+        return 0
+    first = next(i for i, level in enumerate(curve) if level >= max(curve) - 1)
+    return round(first * shape.get("seconds", 0) / len(curve))
+
+
+def byte_range(header: str | None, size: int) -> tuple[int, int] | None:
+    """(first, last) byte asked for by a Range header. None = no usable range, send the whole file.
+    Raises ValueError when the range starts past the end."""
+    m = re.fullmatch(r"bytes=(\d*)-(\d*)", (header or "").strip())
+    if not m or not (m[1] or m[2]):
+        return None
+    if not m[1]:  # the last N bytes
+        first, last = max(size - int(m[2]), 0), size - 1
+    else:
+        first, last = int(m[1]), min(int(m[2]) if m[2] else size - 1, size - 1)
+    if first >= size or first > last:
+        raise ValueError("Range past the end of the file")
+    return first, last
 
 
 class App:
@@ -52,9 +79,11 @@ class App:
         self.lock = threading.Lock()
         self._tracks = None
         self._set_songs = None
+        self._owned = None
         self.job: dict = {"name": "", "running": False, "done": 0, "total": 0, "message": "", "error": "",
                           "finished_at": 0, "result": None}
         self._stop = False
+        self._previews: dict[int, bytes] = {}
 
     # --- context -------------------------------------------------------------------------
     def config(self):
@@ -72,6 +101,7 @@ class App:
         with self.lock:
             self._tracks = None
             self._set_songs = None
+            self._owned = None
 
     # --- sets ------------------------------------------------------------------------------
     def set_songs(self, config, cache) -> list:
@@ -127,6 +157,78 @@ class App:
         finally:
             cache.close()
 
+    # --- listening --------------------------------------------------------------------------
+    def audio_file(self, key: str) -> Path | None:
+        """The file of a track in the library. Only a track key is ever accepted, never a path."""
+        config = self.config()
+        cache = open_cache(config)
+        try:
+            path = next((t.path for t in self.tracks(config, cache) if t.key == key), "")
+        finally:
+            cache.close()
+        p = Path(path) if path else None
+        return p if p and p.suffix.lower() in AUDIO_TYPES and p.is_file() else None
+
+    # --- new music --------------------------------------------------------------------------
+    def discover(self, action: str, body: dict) -> dict:
+        from . import discover as dc
+        from .tagger import results_for
+
+        config = self.config()
+        cache = open_cache(config)
+        try:
+            if action == "vote":
+                song = body.get("song")
+                if not isinstance(song, dict):
+                    raise ValueError("song must be an object")
+                return {"id": dc.vote(cache, song, str(body.get("vote") or ""))}
+            if action == "preview":
+                from .http import Http
+
+                found = {"artist": str(body.get("artist") or ""), "title": str(body.get("title") or ""), "isrc": "", "dz": None, "date": ""}
+                web = dc.src.Web(lambda: Http(config, open_cache(config)))
+                try:
+                    return {"dz": found["dz"] if dc.details(web, found) and found["preview"] else None}
+                finally:
+                    web.close()
+            tracks = self.tracks(config, cache)
+            with self.lock:
+                if self._owned is None:
+                    self._owned = dc.Owned(tracks, results_for(tracks, cache, config))
+                lib = self._owned
+            if action == "state":
+                return dc.state(lib, config, cache)
+            if action == "tracklist":
+                from .http import Http
+
+                web = dc.src.Web(lambda: Http(config, open_cache(config)))
+                try:
+                    return dc.check_tracklist(str(body.get("text") or "")[:60_000], lib, config, web)
+                finally:
+                    web.close()
+            raise ValueError("Unknown action")
+        finally:
+            cache.close()
+
+    def preview_audio(self, dz: int) -> bytes:
+        """Deezer's own 30-second preview, passed through so the page never talks to another site."""
+        import httpx
+
+        from .discover import preview_url
+        from .http import Http
+
+        if dz not in self._previews:
+            url = preview_url(Http(self.config()), dz)
+            if not url:
+                return b""
+            r = httpx.get(url, timeout=15)  # no redirects: only the host that was checked
+            if r.status_code != 200 or len(r.content) > 3_000_000:
+                return b""
+            if len(self._previews) > 40:
+                self._previews.clear()
+            self._previews[dz] = r.content
+        return self._previews[dz]
+
     # --- library ---------------------------------------------------------------------------
     def library(self) -> dict:
         from .buckets import MAIN_STYLES, Buckets
@@ -169,6 +271,7 @@ class App:
                     "decision": cache.get("decisions", t.key) or {}, "vibes": (vibe or {}).get("vibes", []),
                     "energy": (vibe or {}).get("energy"), "written_at": state.get("time", ""),
                     "skip": False, "unmapped": [],
+                    "listen_from": best_part((cache.get("shape", t.path) or {}).get("shape")) if t.path else 0,
                 }
                 if not r and buckets.is_holiday(t.artist, t.title, t.album):
                     row["bucket"] = buckets.holiday_bucket  # clear from its name, before any lookup
@@ -303,12 +406,13 @@ class App:
         return stats
 
     # --- background jobs ----------------------------------------------------------------------
-    def start_job(self, name: str, limit: int | None = None) -> dict:
+    def start_job(self, name: str, limit: int | None = None, bins: list[str] | None = None) -> dict:
         if self.job["running"]:
             raise RuntimeError(f"'{self.job['name']}' is still running.")
         if name not in JOBS:
             raise ValueError(f"Unknown job {name!r}")
         self._stop = False
+        self._bins = bins or None
         self.job = {"name": name, "running": True, "done": 0, "total": 0, "message": "Starting...",
                     "error": "", "finished_at": 0, "result": None}
         threading.Thread(target=self._run, args=(name, limit), daemon=True).start()
@@ -423,7 +527,19 @@ def _job_beatkey(app: App, config, cache, limit, step, stop):
     return {"tracks": done}
 
 
-JOBS = {"tag": _job_tag, "audit": _job_audit, "vibes": _job_vibes, "suggest": _job_suggest, "roles": _job_roles, "playlists": _job_playlists, "rescan": _job_rescan, "beatkey": _job_beatkey}
+def _job_discover(app: App, config, cache, limit, step, stop):
+    from .discover import run
+    from .tagger import results_for
+
+    tracks = app.tracks(config, cache)
+    before = {i["id"] for i in (cache.get("discover", "latest") or {}).get("items", [])}
+    out = run(tracks, results_for(tracks, cache, config), config, cache, app._bins, on_step=step, should_stop=stop,
+              say=lambda text: app.job.update(message=text, done=0, total=0))
+    return {"songs": len(out["items"]), "added": sum(i["id"] not in before for i in out["items"]),
+            "problems": [s["error"] for s in out["sources"].values() if s["error"]]}
+
+
+JOBS = {"discover": _job_discover, "tag": _job_tag, "audit": _job_audit, "vibes": _job_vibes, "suggest": _job_suggest, "roles": _job_roles, "playlists": _job_playlists, "rescan": _job_rescan, "beatkey": _job_beatkey}
 
 
 def add_to_buckets(path: Path, genre: str, bucket: str | None, ignore: bool = False) -> None:
@@ -463,13 +579,40 @@ class Handler(BaseHTTPRequestHandler):
     def _send(self, code: int, body: bytes, ctype: str, nonce: str = "") -> None:
         self.send_response(code)
         self.send_header("Content-Type", ctype)
+        self._common_headers(len(body), nonce)
+        self.wfile.write(body)
+
+    def _common_headers(self, length: int, nonce: str = "") -> None:
         self.send_header("Cache-Control", "no-store")
         for k, v in SECURITY_HEADERS.items():
             self.send_header(k, v)
         self.send_header("Content-Security-Policy", CSP.format(nonce=nonce or secrets.token_urlsafe(8)))
-        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Length", str(length))
         self.end_headers()
-        self.wfile.write(body)
+
+    def _audio(self, f, ctype: str) -> None:
+        """Stream one open file, read-only. Ranges let the player jump into the middle of a song."""
+        with f:
+            size = f.seek(0, 2)
+            try:
+                part = byte_range(self.headers.get("Range"), size)
+            except ValueError:
+                return self._send(416, b"", "text/plain")
+            first, last = part or (0, size - 1)
+            self.send_response(206 if part else 200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Accept-Ranges", "bytes")
+            if part:
+                self.send_header("Content-Range", f"bytes {first}-{last}/{size}")
+            self._common_headers(last - first + 1)
+            f.seek(first)
+            left = last - first + 1
+            try:
+                while left > 0 and (chunk := f.read(min(left, 256 * 1024))):
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+            except (BrokenPipeError, ConnectionResetError):
+                pass  # the player skipped ahead or moved to another song
 
     def _json(self, data, code: int = 200) -> None:
         self._send(code, json.dumps(data, ensure_ascii=False, default=str).encode(), "application/json; charset=utf-8")
@@ -514,6 +657,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(self.app.library())
         if path == "/api/job":
             return self._json(self.app.job)
+        if path == "/api/audio":
+            file = self.app.audio_file((parse_qs(urlparse(self.path).query).get("key") or [""])[0])
+            return self._audio(file.open("rb"), AUDIO_TYPES[file.suffix.lower()]) if file else self._send(404, b"Not found", "text/plain")
+        if path == "/api/preview-audio":
+            dz = (parse_qs(urlparse(self.path).query).get("dz") or [""])[0]
+            try:
+                data = self.app.preview_audio(int(dz)) if re.fullmatch(r"[0-9]{1,15}", dz) else b""
+            except Exception:  # noqa: BLE001 - offline, or Deezer is down
+                data = b""
+            return self._audio(io.BytesIO(data), "audio/mpeg") if data else self._send(404, b"Not found", "text/plain")
         return self._send(404, b"Not found", "text/plain")
 
     def do_OPTIONS(self):  # noqa: N802 - no CORS: other origins never get a go-ahead
@@ -536,6 +689,9 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("keys must be a list of strings")
             if body.get("limit") is not None and not (isinstance(body["limit"], int) and body["limit"] > 0):
                 raise ValueError("limit must be a positive whole number")
+            bins = body.get("bins")
+            if bins is not None and not (isinstance(bins, list) and all(isinstance(b, str) for b in bins)):
+                raise ValueError("bins must be a list of strings")
             if not isinstance(body.get("patch", {}), dict):
                 raise ValueError("patch must be an object")
             path = urlparse(self.path).path
@@ -549,7 +705,9 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/write":
                 return self._json(self.app.write(body["keys"]))
             if path == "/api/run":
-                return self._json(self.app.start_job(body["job"], body.get("limit")))
+                return self._json(self.app.start_job(body["job"], body.get("limit"), bins))
+            if path.startswith("/api/discover/"):
+                return self._json(self.app.discover(path.removeprefix("/api/discover/"), body))
             if path.startswith("/api/set/"):
                 return self._json(self.app.sets(path.removeprefix("/api/set/"), body))
             if path == "/api/stop":
