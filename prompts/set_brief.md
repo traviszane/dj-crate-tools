@@ -26,6 +26,7 @@ Settings:
   - countries, languages: codes, and strict rules, so fill them only when the request names a country, a
     nationality, a region or a language. Never guess them from a genre: "reggaeton", "k-pop", "French house"
     (a style of house, so genres are house styles) and "afrobeats" name genres, so countries and languages stay []. "Japanese house" = countries ["JP"], languages ["jpn"].
+    "instrumental", "no vocals" or "no words" = languages ["zxx"], with both true if a country is named too.
     "sung in Spanish" or "Spanish vocals" = languages ["spa"] only. "from Japan" or "Japanese producers" =
     countries ["JP"] only. A region ("Latin American", "Scandinavian") = all its countries, languages []. The country never adds genres: "Japanese house" is
     house, not city pop.

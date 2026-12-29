@@ -227,6 +227,7 @@
         <select id="tagLimit" title="How many tracks to look up this run">
           <option value="200">next 200</option><option value="1000">next 1,000</option><option value="">all new (hours)</option>
         </select>
+        <button class="btn" data-job="languages" title="What language each song is in, from its lyrics online, then Gemini for the rest. New songs get this after Look up tracks. Only the language is kept.">Find languages</button>
         <button class="btn" data-job="audit" title="Spectral quality check of your files (needs ffmpeg).">Quality audit</button>
         <button class="btn" data-job="vibes" title="Gemini vibe words + suggested energy. Capped per day in config.toml.">Vibes (Gemini)</button>
         <button class="btn" data-job="roles" title="Opener, booster, maintainer, reset, peak or pivot for every looked-up track, from how the whole song sounds plus Gemini. Capped per day.">Set roles</button>
@@ -317,7 +318,7 @@
   <section id="tab-help" class="help" hidden>
     <h3>The loop</h3>
     <ol>
-      <li><b>Look up tracks.</b> OCDJ asks MusicBrainz, Discogs and Last.fm about new or changed tracks. Nothing is written to your files, and results are saved as it goes, so you can stop any time.</li>
+      <li><b>Look up tracks.</b> OCDJ asks MusicBrainz, Discogs and Last.fm about new or changed tracks, then finds what language each song is in from its lyrics (LRCLIB) and Gemini. Nothing is written to your files, and results are saved as it goes, so you can stop any time.</li>
       <li><b>Review.</b> Every row shows what the file has <i>now</i> and what OCDJ <i>proposes</i>. Click a row to see the full before/after, the match it found, and your options. Start with the <b>Needs review</b> and <b>No bin</b> chips.</li>
       <li><b>Decide.</b> Accept or reject a match, choose a bin, fix country or language, or Skip a track so it&rsquo;s never written. Select several rows to do it in bulk. Your decisions always win over the lookups.</li>
       <li><b>Write.</b> &ldquo;Review &amp; write&rdquo; shows exactly how many files and fields will change before anything happens. Each file&rsquo;s original tags are backed up first, and WAV files are never written.</li>
@@ -466,6 +467,7 @@ function syncPlay() {
   $("pToggle").classList.toggle("on", on); $("pToggle").setAttribute("aria-label", on ? "Pause" : "Play");
 }
 
+const LANG_FROM = { lyrics: "from the song&rsquo;s lyrics.", title: "the title says so.", musicbrainz: "listed on MusicBrainz.", ai: "Gemini is fairly sure.", guess: "a guess by Gemini. It&rsquo;s never written to your files. Choose the right one above to confirm or fix it.", names: "worked out from the names and tags.", you: "chosen by you." };
 async function load() {
   DATA = await api("/api/library");
   const keyed = {}; DATA.rows.forEach((r) => (keyed[r.key] = r)); DATA.byKey = keyed;
@@ -474,7 +476,7 @@ async function load() {
   const used = (k) => [...new Set(DATA.rows.map((r) => r[k]).filter(Boolean))];
   const cName = Object.fromEntries(DATA.countries), lName = Object.fromEntries(DATA.languages);
   fillSelect($("fCountry"), used("country").map((c) => [c, cName[c] || c]).sort((a, b) => a[1].localeCompare(b[1])), 1);
-  fillSelect($("fLang"), used("language").map((c) => [c, lName[c] || c]).sort((a, b) => a[1].localeCompare(b[1])), 1);
+  fillSelect($("fLang"), used("language").map((c) => [c, lName[c] || c]).sort((a, b) => a[1].localeCompare(b[1])).concat([["__guess", "Language is a guess"], ["__none", "No language yet"]]), 1);
   fillSelect($("fGrade"), used("grade").map((g) => [g, g]), 1);
   warnings(); chips(); picks(); render(); genres(); job(DATA.job);
   if (openKey && DATA.byKey[openKey]) openDrawer(openKey);
@@ -561,7 +563,7 @@ function filtered() {
     if (st && r.status !== st) return false;
     if (!passPicks(r)) return false;
     if (co && r.country !== co) return false;
-    if (la && r.language !== la) return false;
+    if (la === "__guess" ? r.language_from !== "guess" : la === "__none" ? r.language : la && r.language !== la) return false;
     if (gr && r.grade !== gr) return false;
     if (ch && !Object.keys(r.changes).length) return false;
     if (de && !Object.keys(r.decision).length) return false;
@@ -597,7 +599,7 @@ function rowHtml(r) {
   const st = r.skip ? `<span class="badge s-not_looked_up">Skipped</span>` : `<span class="badge s-${r.status}">${STATUS_LABEL[r.status]}</span>`;
   const written = r.written_at ? `<div class="muted" style="font-size:11.5px">written${r.written_pending_reload ? " · Reload Tag in Rekordbox" : ""}</div>` : "";
   const tags = r.tags.slice(0, 6).map((t) => `<span class="tag">${esc(t)}</span>`).join("") + (r.tags.length > 6 ? `<span class="muted">+${r.tags.length - 6}</span>` : "");
-  const origin = [r.country, r.language].filter(Boolean).join(" · ") + (r.origin_confidence && (r.country || r.language) ? ` <span class="muted">(${r.origin_confidence})</span>` : "");
+  const origin = [r.country, r.language && r.language + (r.language_from === "guess" ? "?" : "")].filter(Boolean).join(" · ") + (r.origin_confidence && (r.country || r.language) ? ` <span class="muted">(${r.origin_confidence})</span>` : "");
   const grade = r.grade ? `<span class="${GRADE_CLASS[r.grade] || ""}">${esc(GRADE_SHORT[r.grade] || r.grade)}</span>` : `<span class="muted">—</span>`;
   return `<tr data-key="${esc(r.key)}" class="${selected.has(r.key) ? "sel" : ""}">
     <td class="selcell"><input type="checkbox" data-sel="${esc(r.key)}" ${selected.has(r.key) ? "checked" : ""} aria-label="Select"></td>
@@ -665,6 +667,7 @@ function openDrawer(key) {
     ${r.role.reason ? `<p class="note"><b>${esc(roleName(r.role.role))}</b> (${esc(r.role.confidence)} confidence): ${esc(r.role.reason)}</p>` : ""}
     <div class="field"><label>Country</label><select data-act="country">${opt(DATA.countries, dCountry)}</select></div>
     <div class="field"><label>Language</label><select data-act="language">${opt(DATA.languages, dLang)}</select></div>
+    ${r.language && LANG_FROM[r.language_from] ? `<p class="note"><b>${esc(Object.fromEntries(DATA.languages)[r.language] || r.language)}</b>: ${LANG_FROM[r.language_from]}</p>` : ""}
     <div class="field"><label>Skip</label><label class="toggle"><input type="checkbox" data-act="skip" ${r.decision.skip ? "checked" : ""}> Never write tags to this track</label></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
       ${Object.keys(r.decision).length ? `<button class="btn" data-act="clear">Clear my decisions</button>` : ""}
@@ -730,7 +733,8 @@ const SET = { opt: null, brief: null, songs: [], out: null, locked: new Set(), a
 const ROLE_SHORT = (id) => (SET.opt.roles[id] || id || "");
 const genreLabel = (g) => (SET.opt.genres.find(([k]) => k === g) || [, g])[1].replace(/-/g, " ");
 const placeName = (c) => ([...SET.opt.countries, ...SET.opt.languages].find(([k]) => k === c) || [])[1] || Object.fromEntries([...DATA.countries, ...DATA.languages])[c] || c;
-const originText = (l) => [l.countries.length ? `from ${l.countries.map(placeName).join(" or ")}` : "", l.languages.length ? `sung in ${l.languages.map(placeName).join(" or ")}` : ""].filter(Boolean).join(l.both ? " and " : " or ");
+const sungText = (ls) => [ls.some((x) => x !== "zxx") ? `sung in ${ls.filter((x) => x !== "zxx").map(placeName).join(" or ")}` : "", ls.includes("zxx") ? "with no words" : ""].filter(Boolean).join(" or ");
+const originText = (l) => [l.countries.length ? `from ${l.countries.map(placeName).join(" or ")}` : "", sungText(l.languages)].filter(Boolean).join(l.both ? " and " : " or ");
 async function openSets() {
   if (!SET.opt) $("setForm").innerHTML = `<div class="panel muted">Getting your songs ready&hellip;</div>`;
   SET.opt = await api("/api/set/options", {});
@@ -1007,6 +1011,7 @@ async function pollJob() {
   if (!j.running) {
     clearInterval(polling); polling = null;
     if (j.name === "playlists" && j.result) toast(`Playlists file ready: <code>${esc(j.result.path)}</code><br>Import playlists only (see How it works).`);
+    else if (j.name === "languages" && j.result) toast(`Found the language of ${(j.result.lyrics + j.result.ai).toLocaleString()} song(s). ${esc(j.result.note || "")}`);
     else if (j.name === "audit" && j.result) toast("Audit done: " + esc(Object.entries(j.result).map(([g, n]) => `${g} ${n}`).join(", ")));
     else if (j.name === "suggest" && j.result) toast(`Suggested a bin for ${j.result.suggested} genre(s).${j.result.ai ? "" : " Based on your songs only: turn on Gemini for better ones."} ${esc(j.result.note || "")}`);
     else if (j.name === "roles" && j.result) toast(`Set role chosen for ${j.result.tracks.toLocaleString()} song(s). ${esc(j.result.note || "")} ${j.result.waiting_for_lookup ? `${j.result.waiting_for_lookup.toLocaleString()} songs need Look up tracks first.` : ""}`);

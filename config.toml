@@ -22,6 +22,8 @@ batch_size = 50
 # gemini-helium got 94% right and gemini-3.5-flash-lite 81% (free tier, checked 2026-12-19).
 [ai.models]
 roles = "gemini-helium"
+# Languages: on 120 songs with known lyrics it got 90% right and gemini-3.5-flash-lite 80% (checked 2026-12-28).
+languages = "gemini-helium"
 
 [ai.retry]
 max_retries = 3        # extra attempts after the first, on rate limits only (each one counts toward the cap)
@@ -34,6 +36,8 @@ max_delay = 60.0
 daily_request_cap = 50
 # Tracks per Gemini request.
 batch_size = 50
+# Tracks per Gemini request when asking what language songs without lyrics online are in.
+language_batch_size = 180
 
 [roles]
 # Tracks per Gemini request when choosing set roles. Shares the daily cap in [vibes].

@@ -312,7 +312,7 @@ def leg_of(config, **kw):
 
 
 def test_countries_and_languages_are_known_codes(config):
-    leg = leg_of(config, countries=["JP", "<b>", 3], languages=["jpn", "zxx", "klingon"], both=True)
+    leg = leg_of(config, countries=["JP", "<b>", 3], languages=["jpn", "mul", "klingon"], both=True)
     assert leg["countries"] == ["JP"] and leg["languages"] == ["jpn"] and leg["both"]
     assert not leg_of(config, countries=["JP"], both=True)["both"]  # both needs two sides
 
@@ -387,3 +387,12 @@ def test_a_nationality_means_from_there_or_sung_in_it_whatever_the_ai_says(confi
     monkeypatch.setattr(sb, "ask", lambda *a, **k: json.loads(json.dumps(reply)))
     assert sb.read_prompt("japanese house", None, GENRES, config, cache)[0]["legs"][0]["languages"] == ["jpn"]
     assert sb.read_prompt("house from japan", None, GENRES, config, cache)[0]["legs"][0]["languages"] == []
+
+
+def test_instrumental_sets(config):
+    read = lambda text: sb.read_prompt_offline(text, GENRES, config)["legs"][0]
+    assert read("instrumental house")["languages"] == ["zxx"] and read("house with no vocals")["languages"] == ["zxx"]
+    leg = read("japanese instrumental house")
+    assert (leg["countries"], leg["languages"], leg["both"]) == (["JP"], ["zxx"], True)
+    assert sb.origin_text(leg) == "from Japan and with no words"
+    assert sb.origin_text({"countries": [], "languages": ["spa", "zxx"], "both": False}) == "sung in Spanish or with no words"

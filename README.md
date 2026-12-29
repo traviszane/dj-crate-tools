@@ -4,7 +4,7 @@ Website and step-by-step install guide: **https://ocdj.traviszane.com** (source 
 The repo is `dj-crate-tools` and the command is `crate`.
 
 Local tools to organize, quality-check and grow a DJ library on a Mac, around Rekordbox.
-Free to run (MusicBrainz, Discogs, Last.fm, with Deezer and iTunes Search as backups for messy tags, and the Gemini free tier). Your library data stays in `private/`.
+Free to run (MusicBrainz, Discogs, Last.fm, LRCLIB for lyrics, with Deezer and iTunes Search as backups for messy tags, and the Gemini free tier). Your library data stays in `private/`.
 
 | Command | What it does |
 |---|---|
@@ -13,6 +13,7 @@ Free to run (MusicBrainz, Discogs, Last.fm, with Deezer and iTunes Search as bac
 | `crate discover [--bin "House / Dance"] [--list]` | The same suggestions from the command line: songs you don't have, picked from your artists, labels and styles, with the reason for each. |
 | `crate audit [--sample N]` | Spectral check of both folders: Lossless / True 320 / Suspect / Likely transcode / Low bitrate. HTML + CSV. |
 | `crate tag [--limit N] [--vibes] [--write] [--overwrite genre,...]` | Metadata lookups, one genre bucket, #hashtags, country + language, optional Gemini vibes + energy. Dry run unless `--write`. |
+| `crate languages` | What language every song is sung in, or that it has no words: from lyrics on LRCLIB, then Gemini for songs with none online. Guesses are marked in the app and never written. Runs by itself after **Look up tracks** in the app. |
 | `crate playlists` | Playlists-only Rekordbox XML (To Sort, genre buckets, HQ Upgrade List, Needs Review, By Language, By Country, Check Origin). |
 | `crate upgrades` | Pairs new HQ files with old copies; swap checklist (Relocate vs re-create cues). |
 | `crate buy-list --from <source>` | `rekordbox:"Name"`, `rules`, `wants` (your Find new music want list), `spotify:<url>`, `csv:<file>` -> HTML buy list (Compare button) + CSV. |

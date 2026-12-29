@@ -32,7 +32,7 @@ ROLE_ENERGY = {"opener": -12, "reset": -18, "maintainer": 0, "booster": 6, "peak
 NOT_A_SONG = re.compile(r"\b(a ?cap+ella|karaoke|skit|interlude|intro|outro|voice ?note|demo track|sample|megamix|continuous mix|dj mix|mixtape)\b", re.I)
 VERSION_WORDS = re.compile(r"\s*[\(\[].*?[\)\]]|\s+-\s+.*$")
 DECADES = ["Before 1970", "1970s", "1980s", "1990s", "2000s", "2010s", "2020s"]
-SUNG_IN = {k: v for k, v in LANGUAGE_NAMES.items() if k not in ("zxx", "mul", "cmn")}
+SUNG_IN = {k: v for k, v in LANGUAGE_NAMES.items() if k not in ("mul", "cmn")}
 DEFAULT = {"minutes": 60, "shape": "journey", "place": "", "pace": "", "legs": [], "avoid": [], "avoid_artists": [],
            "include": [], "bpm_min": 0, "bpm_max": 0, "energy": 0, "peaks": "any", "known": "any", "vibe": "", "notes": []}
 
@@ -237,7 +237,8 @@ def from_there(s: Song, leg: dict) -> bool:
 
 def origin_text(leg: dict) -> str:
     where = "from " + " or ".join(map(place_name, leg["countries"])) if leg["countries"] else ""
-    sung = "sung in " + " or ".join(map(place_name, leg["languages"])) if leg["languages"] else ""
+    words = [place_name(x) for x in leg["languages"] if x != "zxx"]
+    sung = " or ".join([*(["sung in " + " or ".join(words)] if words else []), *(["with no words"] if "zxx" in leg["languages"] else [])])
     return (" and " if leg["both"] else " or ").join(x for x in (where, sung) if x)
 
 
@@ -343,6 +344,9 @@ def read_prompt_offline(text: str, genres: list[str], config) -> dict:
     edges = [0, *cuts, len(low)]
     legs = [{"genres": [g for a, g in picked if lo <= a < hi], "countries": [c for a, cs, _ in origins if lo <= a < hi for c in cs],
              "languages": [x for a, _, ls in origins if lo <= a < hi for x in ls]} for lo, hi in zip(edges, edges[1:], strict=False)]
+    for leg in legs:
+        if "zxx" in leg["languages"] and leg["countries"]:  # "Japanese instrumentals" are from Japan and have no words
+            leg.update(languages=["zxx"], both=True)
     decades = [f"{'19' if int(d) >= 30 else '20'}{d}s" for d in re.findall(r"\b(?:19|20)?([0-9]0)s\b", text)]
     b["legs"] = [x | {"decades": decades, "share": 1} for x in legs if any(x.values())] or [{"genres": [], "decades": decades, "share": 1}]
     return clean_brief(b, genres, config)

@@ -4,17 +4,19 @@ Best evidence first, and `origin_with` picks the winner:
 1. The owner's own choice (always wins, applied in tagger.py).
 2. Lyrics from LRCLIB (lrclib.net: free, open, no key). Only the language is kept, never the lyrics.
 3. What MusicBrainz lists for the song.
-4. An AI that knows the song. It says how sure it is, and unsure answers are marked as guesses."""
+4. An AI that knows the song. It says how sure it is, and unsure answers are marked as guesses.
+LRCLIB's "instrumental" flag is often wrong, so an AI that is sure of a language beats it."""
 
 from __future__ import annotations
 
 import json
 import re
 import unicodedata
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from threading import Lock
 
 from .matching import fold, parse, similarity
-from .origin import LANGUAGE_NAMES
+from .origin import _norm_lang
 
 NS, AI_NS = "lyrics_language", "ai_language"
 LRCLIB = "https://lrclib.net/api/search"
@@ -78,11 +80,13 @@ def detect(text: str) -> str:
             return "yue"
         return lang
     words = [w.replace("’", "'") for w in re.findall(r"[^\W\d_]+(?:['’][^\W\d_]+)*", text.lower())]
+    words = [w for i, w in enumerate(words) if w not in words[max(i - 1, 0):i]]  # "na na na" is no language's word
     if len(words) < 3:
         return ""
     score = {k: sum(w in ws for w in words) / len(words) for k, ws in _WORD_SETS.items()}
     best, second = sorted(score, key=score.get, reverse=True)[:2]
-    if score[best] < 0.12 or sum(w in _WORD_SETS[best] for w in words) < 2:
+    # A few words that happen to exist in Polish don't make an English hook Polish: several different ones must.
+    if score[best] < 0.12 or len({w for w in words if w in _WORD_SETS[best]}) < (2 if best == "eng" else 3):
         return ""
     if {best, second} == {"nor", "dan"} and score[best] == score[second]:
         return best
@@ -143,11 +147,16 @@ def strong(origin: dict) -> bool:
     return bool(origin.get("language")) and any(c.get("language") == origin["language"] and c["source"].startswith("musicbrainz") for c in origin.get("clues") or [])
 
 
+def unsure(lyrics: dict) -> bool:
+    return lyrics.get("language") == "zxx" and lyrics.get("from") == "lyrics"
+
+
 def origin_with(origin: dict, lyrics: dict, ai: dict) -> dict:
     """The song's origin with the best language OCDJ has. `language_from` says where it came from."""
     if strong(origin) and lyrics.get("from") != "title":
         return origin | {"language_from": "musicbrainz"}
-    if lyrics.get("language"):
+    sung = ai.get("language") not in (None, "", "zxx") and ai.get("sure") != "guess"
+    if lyrics.get("language") and not (unsure(lyrics) and sung):
         return origin | {"language": lyrics["language"], "language_from": lyrics["from"]}
     if ai.get("language") and (ai["sure"] != "guess" or not origin.get("language")):
         return origin | {"language": ai["language"], "language_from": "guess" if ai["sure"] == "guess" else "ai"}
@@ -187,7 +196,8 @@ def ask_batch(items: list[dict], on_attempt=lambda: None) -> dict[str, dict]:
 
     reply = ask("languages", {"tracks": "\n".join(json.dumps(x, ensure_ascii=False) for x in items)}, "languages", on_attempt=on_attempt)
     ids = {x["id"] for x in items}
-    return {x["id"]: {"language": x["language"], "sure": x["sure"]} for x in reply["tracks"] if x["id"] in ids and x["language"] in LANGUAGE_NAMES}
+    return {x["id"]: {"language": lang, "sure": x["sure"]} for x in reply["tracks"]
+            if x["id"] in ids and re.fullmatch(r"[a-z]{3}", lang := _norm_lang(x["language"])) and lang not in ("und", "mis")}
 
 
 def item(i: int, t, result: dict) -> dict:
@@ -202,28 +212,45 @@ def run_ai(tracks, results: dict, config, cache, on_step=lambda d, t: None, shou
 
     if config.provider == "fake":
         return {"asked": 0, "left": 0, "note": "Gemini is off, so songs without lyrics online have no language yet."}
-    todo = [t for t in tracks if not cache.has(AI_NS, t.key) and not (cache.get(NS, t.key) or {}).get("language")
+    todo = [t for t in tracks if not cache.has(AI_NS, t.key) and (not (hit := cache.get(NS, t.key) or {}).get("language") or unsure(hit))
             and not strong((results.get(t.key) or {}).get("origin") or {})]
-    usage = Usage(cache, config.section("vibes").get("daily_request_cap", 50))
-    size = int(config.section("vibes").get("language_batch_size", 120))
-    saved, note = 0, ""
-    for start in range(0, len(todo), size):
-        if should_stop():
-            break
-        batch = todo[start:start + size]
-        try:
+    usage, lock = Usage(cache, config.section("vibes").get("daily_request_cap", 50)), Lock()
+    size = int(config.section("vibes").get("language_batch_size", 180))
+    saved, full, errors = 0, False, 0
+
+    def take() -> None:
+        with lock:  # batches run side by side: each request is counted before it is sent
             if usage.left <= keep:
                 raise CapReached("kept for sets")
-            got = ask_batch([item(i, t, results.get(t.key) or {}) for i, t in enumerate(batch)], usage.take)
-        except CapReached:
-            note = f"Today's AI limit is used up, so {len(todo) - saved} songs wait until tomorrow."
-            break
-        for i, t in enumerate(batch):
-            if i in got:
-                cache.set(AI_NS, t.key, got[i])
-                saved += 1
-        on_step(min(start + size, len(todo)), len(todo))
-    return {"asked": saved, "left": len(todo) - saved, "note": note}
+            usage.take()
+
+    def one(batch):
+        return {} if full or should_stop() else ask_batch([item(i, t, results.get(t.key) or {}) for i, t in enumerate(batch)], take)
+
+    batches = [todo[i:i + size] for i in range(0, len(todo), size)]
+    with ThreadPoolExecutor(3) as pool:
+        jobs = {pool.submit(one, batch): batch for batch in batches}
+        for n, job in enumerate(as_completed(jobs), 1):
+            try:
+                got = job.result()
+            except CapReached:
+                full = True
+                continue
+            except Exception as e:  # noqa: BLE001 - one bad answer doesn't lose the others; those songs are asked again next time
+                print(f"languages: {type(e).__name__}: {e}", flush=True)
+                errors += 1
+                continue
+            for i, t in enumerate(jobs[job]):
+                if i in got:
+                    cache.set(AI_NS, t.key, got[i])
+                    saved += 1
+            on_step(min(n * size, len(todo)), len(todo))
+    left, note = len(todo) - saved, ""
+    if left and full:
+        note = f"Today's Gemini limit is used up, so {left:,} songs wait. Click Find languages again tomorrow."
+    elif left and errors:
+        note = f"Gemini didn't answer for {left:,} songs. Click Find languages again to retry."
+    return {"asked": saved, "left": left, "note": note}
 
 
 def run(tracks, results: dict, config, cache, make_http=None, on_step=lambda d, t: None, should_stop=lambda: False, say=lambda text: None) -> dict:
@@ -233,8 +260,6 @@ def run(tracks, results: dict, config, cache, make_http=None, on_step=lambda d, 
     tracks = [t for t in queue_order(tracks) if t.key in results]
     say("Looking for lyrics to see what language each song is in...")
     lyrics = run_lyrics(tracks, results, config, cache, make_http, on_step, should_stop)
-    if not config.section("vibes").get("languages_by_ai", False):  # off until its accuracy has been measured
-        return {"lyrics": lyrics["found"], "ai": 0, "left": lyrics["asked"] - lyrics["found"] + lyrics["failed"], "note": ""}
     say("Asking Gemini about songs with no lyrics online...")
     ai = run_ai(tracks, results, config, cache, on_step, should_stop, int(config.section("sets").get("keep_requests", 0)))
-    return {"lyrics": lyrics["found"], "ai": ai["asked"], "left": ai["left"] + lyrics["failed"], "note": ai["note"]}
+    return {"lyrics": lyrics["found"], "ai": ai["asked"], "left": ai["left"], "note": ai["note"]}

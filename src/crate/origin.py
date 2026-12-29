@@ -41,7 +41,11 @@ LANGUAGE_NAMES = {
     "ces": "czech", "ell": "greek", "tha": "thai", "vie": "vietnamese", "ind": "indonesian",
     "msa": "malay", "tgl": "tagalog", "yor": "yoruba", "ibo": "igbo", "zul": "zulu",
     "xho": "xhosa", "swa": "swahili", "fas": "persian", "ron": "romanian", "hun": "hungarian",
-    "cat": "catalan", "pcm": "pidgin", "zxx": "instrumental", "mul": "multilingual",
+    "cat": "catalan", "pcm": "pidgin", "lin": "lingala", "twi": "twi", "hau": "hausa", "wol": "wolof", "bam": "bambara", "sot": "sotho",
+    "tsn": "tswana", "amh": "amharic", "kea": "cape-verdean-creole", "hat": "haitian-creole", "lat": "latin", "isl": "icelandic",
+    "gle": "irish", "hrv": "croatian", "srp": "serbian", "bul": "bulgarian", "slk": "slovak", "slv": "slovenian", "est": "estonian",
+    "kat": "georgian", "ben": "bengali", "tam": "tamil", "tel": "telugu", "mon": "mongolian", "eus": "basque", "glg": "galician",
+    "zxx": "instrumental", "mul": "multilingual",
 }
 # How people name where music is from: (countries, languages it is sung in). "Japanese house" means either.
 NATIONALITIES = {
@@ -58,6 +62,9 @@ NATIONALITIES = {
     "thai": (["TH"], ["tha"]), "vietnamese": (["VN"], ["vie"]), "filipino": (["PH"], ["tgl"]), "indonesian": (["ID"], ["ind"]),
     "malaysian": (["MY"], []), "australian": (["AU"], []), "jamaican": (["JM"], []), "canadian": (["CA"], []), "american": (["US"], []),
     "british": (["GB"], []), "english": ([], ["eng"]),
+    # Not a nationality, but asked for the same way: songs with no words.
+    "instrumental": ([], ["zxx"]), "instrumentals": ([], ["zxx"]), "no vocals": ([], ["zxx"]), "no lyrics": ([], ["zxx"]), "no words": ([], ["zxx"]),
+    "without vocals": ([], ["zxx"]), "without lyrics": ([], ["zxx"]), "without words": ([], ["zxx"]),
 }
 # Discogs uses country names.
 _DISCOGS = {"us": "US", "usa": "US", "uk": "GB", "japan": "JP", "germany": "DE", "france": "FR",
