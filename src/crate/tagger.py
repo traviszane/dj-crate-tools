@@ -20,7 +20,7 @@ from pathlib import Path
 from .buckets import Buckets, collect_tags, hashtag
 from .cache import Cache
 from .library import Track
-from .origin import Origin, apply_ai, combine, gather_clues
+from .origin import Clue, Origin, apply_ai, combine, gather_clues
 from .matching import fixed_tags, readings
 from .sources import deezer, discogs, itunes, lastfm, musicbrainz
 
@@ -258,6 +258,9 @@ def results_for(tracks: list[Track], cache: Cache, config=None) -> dict[str, dic
             decision = cache.get("decisions", t.key) if config is not None else None
             if decision and decision.get("match") == "accept" and r.get("if_accepted"):
                 r = r | r["if_accepted"]  # use the candidate's genres, label, year and origin
+            o = r.get("origin") or {}
+            if o.get("country") == "JP" and o.get("language") == "zho" and o.get("clues"):  # saved before kanji titles were understood
+                r = r | {"origin": combine([Clue(**c) for c in o["clues"]]).to_dict()}
             if buckets is not None and "genre_inputs" in r:
                 r = r | bucketing(r["genre_inputs"], r.get("bucket_year", 0), buckets, config, t)
             if config is not None:

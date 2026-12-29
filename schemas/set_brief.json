@@ -41,6 +41,9 @@
         "required": [
           "genres",
           "decades",
+          "countries",
+          "languages",
+          "both",
           "share"
         ],
         "properties": {
@@ -55,6 +58,21 @@
             "items": {
               "type": "string"
             }
+          },
+          "countries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "both": {
+            "type": "boolean"
           },
           "share": {
             "type": "number"

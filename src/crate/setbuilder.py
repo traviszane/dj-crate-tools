@@ -24,6 +24,7 @@ from .ai import ask
 from .beatkey import beatkey_of, key_distance
 from .buckets import MAIN_STYLES, Buckets, decade, has_style
 from .matching import fold
+from .origin import COUNTRY_NAMES, LANGUAGE_NAMES, NATIONALITIES
 from .roles import intensity_ranks, role_list, role_of, shapes
 from .vibes import CapReached, Usage
 
@@ -31,6 +32,7 @@ ROLE_ENERGY = {"opener": -12, "reset": -18, "maintainer": 0, "booster": 6, "peak
 NOT_A_SONG = re.compile(r"\b(a ?cap+ella|karaoke|skit|interlude|intro|outro|voice ?note|demo track|sample|megamix|continuous mix|dj mix|mixtape)\b", re.I)
 VERSION_WORDS = re.compile(r"\s*[\(\[].*?[\)\]]|\s+-\s+.*$")
 DECADES = ["Before 1970", "1970s", "1980s", "1990s", "2000s", "2010s", "2020s"]
+SUNG_IN = {k: v for k, v in LANGUAGE_NAMES.items() if k not in ("zxx", "mul", "cmn")}
 DEFAULT = {"minutes": 60, "shape": "journey", "place": "", "pace": "", "legs": [], "avoid": [], "avoid_artists": [],
            "include": [], "bpm_min": 0, "bpm_max": 0, "energy": 0, "peaks": "any", "known": "any", "vibe": "", "notes": []}
 
@@ -59,6 +61,8 @@ class Song:
     rating: int = 0
     fame: float = 0.0  # 0 = a deep cut, 1 = everyone knows it
     sound: float = 0.0  # energy from the audio alone; `energy` also counts how crowds react
+    country: str = ""
+    language: str = ""
 
 
 @dataclass
@@ -108,6 +112,7 @@ def performs(s: Song, who: str) -> bool:
 
 def load_songs(tracks, results: dict, config, cache) -> list[Song]:
     from .quality import cached_result
+    from .tagger import final_origin
 
     ids = {r["id"] for r in role_list(config)}
     buckets = Buckets(config.settings("buckets"))
@@ -136,6 +141,7 @@ def load_songs(tracks, results: dict, config, cache) -> list[Song]:
         bin_ = r.get("bucket", "")
         if not r and buckets.is_holiday(t.artist, t.title, t.album):
             bin_ = buckets.holiday_bucket
+        origin = final_origin(r, cache.get("vibes", t.key)) if r.get("origin") else None
         title = t.title or t.path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
         out.append(Song(
             key=t.key, artist=t.artist, title=title, bin=bin_, styles=r.get("genre_tags", []),
@@ -144,9 +150,29 @@ def load_songs(tracks, results: dict, config, cache) -> list[Song]:
             role_from=("you" if role.get("confidence") == "you" else "ai") if sure else "sound",
             duration=t.duration, grade=audit["grade"] if audit else "", in_rekordbox=t.in_rekordbox, bpm_from=bk["from"],
             artists=frozenset(a for a in (fold(x) for x in re.split(r",|&| x | feat\.? | ft\.? ", t.artist)) if a),
-            fame=fame_of(t, r, cache), sound=energy, name=fold(VERSION_WORDS.sub("", title)) or fold(title), plays=t.play_count, rating=t.rating))
+            fame=fame_of(t, r, cache), sound=energy, name=fold(VERSION_WORDS.sub("", title)) or fold(title), plays=t.play_count, rating=t.rating,
+            country=origin.country if origin else "", language=origin.language if origin else ""))
+    fill_countries(out)
     learn(out, cache.get("song_facts", "all") or {})
     return out
+
+
+def fill_countries(songs: list[Song]) -> None:
+    """A song with no known country takes the one its main artist has on their other songs."""
+    def lead(s: Song) -> str:
+        return fold(re.split(r",|&| x | feat\.? | ft\.? ", s.artist)[0])
+
+    seen: dict[str, dict[str, int]] = {}
+    for s in songs:
+        if s.country and lead(s):
+            table = seen.setdefault(lead(s), {})
+            table[s.country] = table.get(s.country, 0) + 1
+    for s in songs:
+        table = {} if s.country else seen.get(lead(s), {})
+        if table and max(table.values()) >= 0.75 * sum(table.values()):
+            s.country = max(table, key=table.get)
+            if s.country == "JP" and s.language == "zho":
+                s.language = "jpn"  # a kanji title, taken for Chinese while the country was unknown
 
 
 def learn(songs: list[Song], facts: dict) -> None:
@@ -178,6 +204,48 @@ def is_genre(s: Song, g: str) -> bool:
     return s.bin == g or has_style(s.styles, g)
 
 
+# --- where songs are from ----------------------------------------------------------------------------
+
+def place_name(code: str) -> str:
+    """"JP" -> "Japan", "jpn" -> "Japanese"."""
+    name = COUNTRY_NAMES.get(code) or LANGUAGE_NAMES.get(code, code)
+    return name.upper() if name in ("usa", "uk", "uae") else name.replace("-", " ").title()
+
+
+def origin_names(songs: list[Song]) -> dict[str, list]:
+    """Countries and languages with enough songs to be worth a button, most first: [code, name, songs]."""
+    out = {}
+    for field_, plural, known in (("country", "countries", COUNTRY_NAMES), ("language", "languages", SUNG_IN)):
+        count: dict[str, int] = {}
+        for s in songs:
+            code = getattr(s, field_)
+            if code in known and code != "XW":
+                count[code] = count.get(code, 0) + 1
+        out[plural] = [[c, place_name(c), n] for c, n in sorted(count.items(), key=lambda kv: -kv[1]) if n >= 3]
+    return out
+
+
+def has_origin(leg: dict) -> bool:
+    return bool(leg["countries"] or leg["languages"])
+
+
+def from_there(s: Song, leg: dict) -> bool:
+    """From one of the leg's countries or sung in one of its languages (`both`: the two together)."""
+    here, sung = s.country in leg["countries"], s.language in leg["languages"]
+    return here and sung if leg["both"] else here or sung
+
+
+def origin_text(leg: dict) -> str:
+    where = "from " + " or ".join(map(place_name, leg["countries"])) if leg["countries"] else ""
+    sung = "sung in " + " or ".join(map(place_name, leg["languages"])) if leg["languages"] else ""
+    return (" and " if leg["both"] else " or ").join(x for x in (where, sung) if x)
+
+
+def leg_text(leg: dict, empty: str) -> str:
+    what = " / ".join([*(MAIN_STYLES.get(g, g) for g in leg["genres"]), *leg["decades"]])
+    return " ".join(x for x in (what, origin_text(leg)) if x) or empty
+
+
 # --- the brief -----------------------------------------------------------------------------------
 
 def clean_brief(raw: dict, genres: list[str], config) -> dict:
@@ -188,6 +256,10 @@ def clean_brief(raw: dict, genres: list[str], config) -> dict:
     def names(value) -> list[str]:
         value = value if isinstance(value, list) else []
         return list(dict.fromkeys(known[fold(str(g))] for g in value if fold(str(g)) in known))
+
+    def codes(value, table: dict[str, str]) -> list[str]:
+        value = value if isinstance(value, list) else []
+        return list(dict.fromkeys(v for v in value if isinstance(v, str) and v in table))[:25]
 
     def text(value, size: int = 80) -> list[str]:
         return [str(v).strip()[:size] for v in value if str(v).strip()][:20] if isinstance(value, list) else []
@@ -215,12 +287,29 @@ def clean_brief(raw: dict, genres: list[str], config) -> dict:
     for leg in (b["legs"] if isinstance(b["legs"], list) else [])[:5]:
         if isinstance(leg, dict):
             decades = [d for d in leg.get("decades") or [] if d in DECADES]
-            legs.append({"genres": names(leg.get("genres")), "decades": decades,
-                         "share": number(leg.get("share"), 0.05, 1, 1.0)})
-    legs = legs or [{"genres": [], "decades": [], "share": 1.0}]
+            countries, languages = codes(leg.get("countries"), COUNTRY_NAMES), codes(leg.get("languages"), SUNG_IN)
+            legs.append({"genres": names(leg.get("genres")), "decades": decades, "countries": countries, "languages": languages,
+                         "both": bool(leg.get("both") and countries and languages), "share": number(leg.get("share"), 0.05, 1, 1.0)})
+    legs = legs or [{"genres": [], "decades": [], "countries": [], "languages": [], "both": False, "share": 1.0}]
     total = sum(x["share"] for x in legs)
     b["legs"] = [x | {"share": round(x["share"] / total, 3)} for x in legs]
     return b
+
+
+def read_origins(low: str, genres: list[str]) -> list[tuple[int, list[str], list[str]]]:
+    """[(where in the text, countries, languages)]: "japanese", "from japan", "sung in japanese"."""
+    named = [f" {fold(g)} " for g in genres if f" {fold(g)} " in low]
+    out = []
+    for word, (countries, languages) in NATIONALITIES.items():
+        m = re.search(rf" {word} ", low)
+        if not m or any(f" {word} " in g for g in named):  # "french house" is a style
+            continue
+        only = languages and re.search(rf" (?:in|sung in) {word} | {word} (?:language|lyrics|vocals?|singing|speaking) ", low)
+        out.append((m.start(), [] if only else countries, languages))
+    for code, name in COUNTRY_NAMES.items():
+        if (m := re.search(rf" {re.escape(fold(name.replace('-', ' ')))} ", low)) and not any(m[0] in g for g in named):
+            out.append((m.start(), [code], []))
+    return sorted(out)
 
 
 def read_prompt_offline(text: str, genres: list[str], config) -> dict:
@@ -248,11 +337,14 @@ def read_prompt_offline(text: str, genres: list[str], config) -> dict:
         if not any(a <= at < a + 1 for a, _ in picked):
             picked.append((at, g))
     into = [m.start() for m in re.finditer(r" (?:into|then|to) ", low)]
-    cuts = [c for c in into if any(a < c for a, _ in picked) and any(a > c for a, _ in picked)][:3]
+    origins = read_origins(low, genres)
+    marks = [a for a, *_ in [*picked, *origins]]
+    cuts = [c for c in into if any(a < c for a in marks) and any(a > c for a in marks)][:3]
     edges = [0, *cuts, len(low)]
-    legs = [[g for a, g in picked if lo <= a < hi] for lo, hi in zip(edges, edges[1:], strict=False)]
+    legs = [{"genres": [g for a, g in picked if lo <= a < hi], "countries": [c for a, cs, _ in origins if lo <= a < hi for c in cs],
+             "languages": [x for a, _, ls in origins if lo <= a < hi for x in ls]} for lo, hi in zip(edges, edges[1:], strict=False)]
     decades = [f"{'19' if int(d) >= 30 else '20'}{d}s" for d in re.findall(r"\b(?:19|20)?([0-9]0)s\b", text)]
-    b["legs"] = [{"genres": g, "decades": decades, "share": 1} for g in legs if g] or [{"genres": [], "decades": decades, "share": 1}]
+    b["legs"] = [x | {"decades": decades, "share": 1} for x in legs if any(x.values())] or [{"genres": [], "decades": decades, "share": 1}]
     return clean_brief(b, genres, config)
 
 
@@ -264,9 +356,15 @@ def read_prompt(text: str, current: dict | None, genres: list[str], config, cach
         try:
             reply = ask("set_brief", {
                 "genres": ", ".join(genres), "decades": ", ".join(DECADES),
+                "countries": ", ".join(f"{c} {place_name(c)}" for c in COUNTRY_NAMES if c != "XW"),
+                "languages": ", ".join(f"{c} {place_name(c)}" for c in SUNG_IN),
                 "shapes": json.dumps([{k: s[k] for k in ("id", "about")} for s in sets.get("shape", [])]),
                 "places": json.dumps([{k: p[k] for k in ("id", "about")} for p in sets.get("place", [])]),
                 "current": json.dumps(current) if current else "(none: this is a new set)", "request": text}, "set_brief", on_attempt=usage.take)
+            for _, countries, languages in read_origins(f" {fold(text)} ", genres):  # "Japanese" always means both, not just when the AI thinks of it
+                for leg in reply["legs"]:
+                    if countries and languages and set(leg.get("countries") or []) == set(countries) and not leg.get("languages"):
+                        leg["languages"] = languages
             return clean_brief(reply, genres, config), True
         except Exception as e:  # noqa: BLE001 - cap used up, offline, overloaded: the plain reader still works
             if not isinstance(e, CapReached):
@@ -276,6 +374,8 @@ def read_prompt(text: str, current: dict | None, genres: list[str], config, cach
         new = {k: v for k, v in b.items() if v != DEFAULT[k] and k not in ("vibe", "legs")}
         if any(leg["genres"] or leg["decades"] for leg in b["legs"]):
             new["legs"] = b["legs"]
+        elif has_origin(b["legs"][0]):  # "make it Japanese" keeps the genres
+            new["legs"] = [leg | {k: b["legs"][0][k] for k in ("countries", "languages", "both")} for leg in current["legs"]]
         b = clean_brief(current | new | {"vibe": f"{current.get('vibe', '')}. {text}"}, genres, config)
     return b, False
 
@@ -332,6 +432,30 @@ def make_plan(brief: dict, count: int, config) -> Plan:
     return Plan(slots)
 
 
+def fit_to_origin(songs: list[Song], brief: dict, holiday: str, count: int) -> tuple[dict, int, list[str]]:
+    """(brief, most songs the set can have, notes). Country and language are rules, so a leg the library
+    can't fill gets shorter, and so does the set."""
+    legs = brief["legs"]
+    if not any(map(has_origin, legs)):
+        return brief, 10_000, []
+    need = [max(1, round(leg["share"] * count)) for leg in legs]
+    pools = leg_pools(songs, brief, holiday, [], need)
+    have = [len({songs[j].name for j in np.flatnonzero(pool)}) if has_origin(leg) else 10_000 for leg, pool in zip(legs, pools, strict=True)]
+    keep = [min(n, h) for n, h in zip(need, have, strict=True)]
+    short = [(leg, h) for leg, n, h in zip(legs, need, have, strict=True) if h < n]
+    if not sum(keep):
+        raise ValueError(f"None of your songs fit {leg_text(short[0][0], 'this')}. Songs with no known country or language can't be counted: "
+                         "you can set those in the Library tab.")
+    notes = [(f"You have {h} songs close enough" if h > 1 else "You have one song close enough" if h else "You have no songs close enough")
+             + f" to {leg_text(leg, 'this')}, so the set is shorter. Songs with no known country or language aren't counted." for leg, h in short]
+    if short:
+        legs = [leg | {"share": k / sum(keep)} for leg, k in zip(legs, keep, strict=True) if k]
+        brief = brief | {"legs": legs, "minutes": max(3, round(brief["minutes"] * sum(keep) / sum(need)))}
+    spare = len(legs) > 1  # shares round: leave one over, so a leg never runs dry before the next
+    left = [h for h in have if h]
+    return brief, max(1, min(int((h - (spare and h > 1)) / leg["share"] + 1e-6) for h, leg in zip(left, legs, strict=True))), notes
+
+
 # --- choosing songs ---------------------------------------------------------------------------------
 
 def tempo_gap(a, b):
@@ -363,17 +487,24 @@ def leg_pools(songs: list[Song], brief: dict, bins_holiday: str, notes: list[str
     for leg, n in zip(brief["legs"], need, strict=True):
         genre = np.array([not leg["genres"] or any(is_genre(s, g) for g in leg["genres"]) for s in songs], dtype=bool)
         era = np.array([not leg["decades"] or decade(s.year) in leg["decades"] for s in songs], dtype=bool)
-        pool = ok & genre & era
-        label = " / ".join([*(MAIN_STYLES.get(g, g) for g in leg["genres"]), *leg["decades"]]) or "this set"
-        if pool.sum() < n and leg["decades"] and (ok & genre).sum() > pool.sum():
+        there = np.array([not has_origin(leg) or from_there(s, leg) for s in songs], dtype=bool)
+        pool = ok & genre & era & there
+        label = leg_text(leg, "this set")
+        if pool.sum() < n and leg["decades"] and (ok & genre & there).sum() > pool.sum():
             notes.append(f"Only {int(pool.sum())} songs fit {label}, so other years were let in.")
-            pool = ok & genre
+            pool = ok & genre & there
         if pool.sum() < n:
             # Closest thing the library has: the bins most of those songs live in, else everything allowed.
-            homes = {s.bin for s, g in zip(songs, genre, strict=True) if g and s.bin}
-            wider = ok & np.array([s.bin in homes for s in songs], dtype=bool)
-            notes.append(f"Only {int(pool.sum())} songs fit {label}, so similar songs fill the gaps.")
-            pool = wider if wider.sum() >= n else ok
+            bins = [s.bin for s, g in zip(songs, genre, strict=True) if g and s.bin]
+            # With a country or language, better a short techno set than one filled up with pop.
+            homes = {b for b in set(bins) if not has_origin(leg) or b in leg["genres"] or bins.count(b) >= 0.25 * len(bins)}
+            wider = ok & there & np.array([s.bin in homes for s in songs], dtype=bool)
+            if not has_origin(leg):
+                notes.append(f"Only {int(pool.sum())} songs fit {label}, so similar songs fill the gaps.")
+                pool = wider if wider.sum() >= n else ok
+            elif (wider & ~pool).any():  # where it's from is a rule: never fill up with songs from elsewhere
+                notes.append(f"Only {int(pool.sum())} songs fit {label}, so similar songs {origin_text(leg)} fill the gaps.")
+                pool = pool | wider
         pools.append(pool)
     return pools
 
@@ -552,7 +683,7 @@ def shortlist(search: Search, songs: list[Song], size: int, skip=()) -> list[int
 
 def describe_brief(brief: dict, config) -> str:
     place = place_of(brief, config)
-    legs = " then ".join(", ".join([*(MAIN_STYLES.get(g, g) for g in leg["genres"]), *leg["decades"]]) or "any genre" for leg in brief["legs"])
+    legs = " then ".join(", ".join([*(MAIN_STYLES.get(g, g) for g in leg["genres"]), *leg["decades"], *filter(None, [origin_text(leg)])]) or "any genre" for leg in brief["legs"])
     unwanted = [*(MAIN_STYLES.get(g, g) for g in brief["avoid"]), *brief["avoid_artists"]]
     known = {"hits": "The crowd wants songs it knows and can sing.", "deep": "Prefer deep cuts over well-known songs.", "any": ""}[crowd(brief, config)]
     return "\n".join(x for x in (f"Request: {brief['vibe'] or '(none, go by the rest)'}", f"Place: {place.get('about', 'not given')}",
@@ -637,7 +768,7 @@ def describe_set(chosen: list[Song], slots: list[Slot], brief: dict, config) -> 
     for i, s in enumerate(chosen):
         on = minutes_on(s, brief, config)
         rows.append({"key": s.key, "artist": s.artist, "title": s.title, "bin": s.bin, "year": s.year, "bpm": s.bpm, "camelot": s.camelot,
-                     "energy": round(s.energy), "role": s.role, "role_from": s.role_from, "grade": s.grade, "in_rekordbox": s.in_rekordbox,
+                     "energy": round(s.energy), "role": s.role, "role_from": s.role_from, "grade": s.grade, "country": s.country, "language": s.language, "in_rekordbox": s.in_rekordbox,
                      "bpm_from": s.bpm_from, "at": round(clock, 1), "minutes": round(on, 1),
                      "target": round(slots[i].energy) if i < len(slots) else None, "job": slots[i].role if i < len(slots) else "",
                      "move": transition(chosen[i - 1], s) if i else None})
@@ -658,9 +789,13 @@ def build_set(songs: list[Song], brief: dict, config, cache, locked: dict[int, s
     fixed = {int(i): index[k] for i, k in (locked or {}).items() if k in index}
     notes: list[str] = list(brief["notes"])
     rough = np.median([minutes_on(s, brief, config) for s in songs]) if songs else 3
-    count = max(2, round(brief["minutes"] / rough), max(fixed, default=0) + 1)
     if not songs:
         raise ValueError("No songs are ready yet. Run Look up tracks, then Measure BPM & key.")
+    asked_for = brief["minutes"]
+    brief, most, short = fit_to_origin(songs, brief, holiday, max(2, round(brief["minutes"] / rough)))
+    notes += short
+    most = max(most, max(fixed, default=0) + 1)
+    count = min(max(2, round(brief["minutes"] / rough), max(fixed, default=0) + 1), most)
     wanted, missing = find_included(songs, brief["include"])
     notes += [f"“{m}” isn't in your library (or isn't ready yet)." for m in missing]
 
@@ -723,7 +858,7 @@ def build_set(songs: list[Song], brief: dict, config, cache, locked: dict[int, s
         if width == 24 and not off:
             break
         if len(path) == count:
-            count = max(2, count + off, max(fixed, default=0) + 1)
+            count = min(max(2, count + off, max(fixed, default=0) + 1), most)
     plan, path, told, total, aim = best
     notes += told
     if len(path) < len(plan.slots) and total < brief["minutes"] - rough:
@@ -745,7 +880,7 @@ def build_set(songs: list[Song], brief: dict, config, cache, locked: dict[int, s
         notes.append(f"{guessed} of {len(out['songs'])} songs don't have a set role yet, so OCDJ judged them just for this set. Run Set roles to check them twice.")
     if place_of(brief, config).get("id") == "wedding" or re.search(r"\b(clean|kid|family|explicit)", brief["vibe"], re.I):
         notes.append("OCDJ can't hear lyrics, so check for explicit songs yourself.")
-    return out | {"brief": brief, "notes": list(dict.fromkeys(notes)), "ai": ai, "curve": [round(s.energy) for s in plan.slots]}
+    return out | {"brief": brief | {"minutes": asked_for}, "notes": list(dict.fromkeys(notes)), "ai": ai, "curve": [round(s.energy) for s in plan.slots]}
 
 
 def alternatives(songs: list[Song], brief: dict, keys: list[str], at: int, config, cache, avoid_keys=(), count: int = 8) -> list[dict]:

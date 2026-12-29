@@ -4,6 +4,8 @@ Shapes (how energy moves): {shapes}
 Places: {places}
 Genres you may use, spelled exactly like this: {genres}
 Decades: {decades}
+Countries (code, name): {countries}
+Languages (code, name): {languages}
 
 Settings:
 - minutes: length of the set. Default 60.
@@ -21,6 +23,14 @@ Settings:
     "k-pop and hyperpop" is those styles and their close relatives, not "dance".
     [] means any genre.
   - decades: only if asked for, else [].
+  - countries, languages: codes, and strict rules, so fill them only when the request names a country, a
+    nationality, a region or a language. Never guess them from a genre: "reggaeton", "k-pop", "French house"
+    (a style of house, so genres are house styles) and "afrobeats" name genres, so countries and languages stay []. "Japanese house" = countries ["JP"], languages ["jpn"].
+    "sung in Spanish" or "Spanish vocals" = languages ["spa"] only. "from Japan" or "Japanese producers" =
+    countries ["JP"] only. A region ("Latin American", "Scandinavian") = all its countries, languages []. The country never adds genres: "Japanese house" is
+    house, not city pop.
+  - both: true only if songs must be from that country AND sung in that language ("songs in
+    Spanish from Mexico", "French artists singing in English"), else false.
   - share: part of the set, 0 to 1.
 - avoid: genres from the list they do not want. avoid_artists: artists they do not want.
 - include: artists or songs they asked for, as "Artist" or "Artist - Title".

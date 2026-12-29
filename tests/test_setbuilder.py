@@ -2,12 +2,14 @@ import json
 import xml.etree.ElementTree as ET
 
 import numpy as np
+
 import pytest
 
 from crate import beatkey as bk
 from crate import setbuilder as sb
 from crate.library import Track
 
+ANY = {"genres": [], "decades": [], "countries": [], "languages": [], "both": False, "share": 1.0}
 GENRES = ["House / Dance", "Pop / Open Format", "Holiday", "house", "disco", "pop", "melodic-house"]
 
 
@@ -75,9 +77,9 @@ def test_a_brief_is_always_safe(config):
     b = sb.clean_brief({"minutes": 99999, "shape": "<script>", "place": 5, "legs": [{"genres": ["Disco", "made up"], "decades": ["1980s", "x"], "share": "?"}, 3],
                         "avoid": "pop", "energy": "loud", "bpm_min": 130, "bpm_max": 120, "evil": 1, "include": [None, "x" * 500]}, GENRES, config)
     assert b["minutes"] == 480 and b["shape"] == "journey" and b["place"] == "" and b["avoid"] == [] and b["energy"] == 0
-    assert b["legs"] == [{"genres": ["disco"], "decades": ["1980s"], "share": 1.0}]
+    assert b["legs"] == [ANY | {"genres": ["disco"], "decades": ["1980s"]}]
     assert (b["bpm_min"], b["bpm_max"]) == (120, 130) and "evil" not in b and max(map(len, b["include"])) <= 80
-    assert sb.clean_brief({}, GENRES, config)["legs"] == [{"genres": [], "decades": [], "share": 1.0}]
+    assert sb.clean_brief({}, GENRES, config)["legs"] == [ANY]
 
 
 def test_plain_reading_without_ai(config, cache):
@@ -301,3 +303,87 @@ def test_requested_songs_are_not_burned_first(config, cache):
     for shape in ("journey", "peak"):
         keys = [s["key"] for s in build(songs, brief(config, shape=shape, minutes=90, include=["Whitney Houston"]), config, cache)["songs"]]
         assert 0.2 * len(keys) <= keys.index("s900") < len(keys) - 1
+
+
+# --- country and language ---
+
+def leg_of(config, **kw):
+    return brief(config, legs=[kw])["legs"][0]
+
+
+def test_countries_and_languages_are_known_codes(config):
+    leg = leg_of(config, countries=["JP", "<b>", 3], languages=["jpn", "zxx", "klingon"], both=True)
+    assert leg["countries"] == ["JP"] and leg["languages"] == ["jpn"] and leg["both"]
+    assert not leg_of(config, countries=["JP"], both=True)["both"]  # both needs two sides
+
+
+@pytest.mark.parametrize("text, genres, countries, languages", [
+    ("set of japanese house songs upbeat", ["house"], ["JP"], ["jpn"]),
+    ("house sung in Spanish", ["house"], [], ["spa"]),
+    ("disco from South Africa", ["disco"], ["ZA"], []),
+    ("Brazilian or Korean pop", ["pop"], ["KR", "BR"], ["kor", "por"]),
+    ("french house for a club", ["french-house"], [], []),
+])
+def test_plain_reading_of_where_songs_are_from(config, cache, text, genres, countries, languages):
+    b, _ = sb.read_prompt(text, None, [*GENRES, "french-house"], config, cache)
+    leg = b["legs"][0]
+    assert set(leg["countries"]) == set(countries) and set(leg["languages"]) == set(languages)
+    assert set(genres) <= {{"House / Dance": "house", "Pop / Open Format": "pop"}.get(g, g) for g in leg["genres"]}
+
+
+def test_plain_reading_keeps_places_with_their_part_of_the_set(config, cache):
+    b, _ = sb.read_prompt("japanese house into french disco", None, GENRES, config, cache)
+    assert [x["countries"] for x in b["legs"]] == [["JP"], ["FR"]]
+    changed, _ = sb.read_prompt("make it korean", b, GENRES, config, cache)
+    assert [(x["genres"], x["countries"]) for x in changed["legs"]] == [(b["legs"][0]["genres"], ["KR"]), (["disco"], ["KR"])]
+
+
+def test_where_it_is_from_is_a_rule(config, cache):
+    songs = [song(i, country=["JP", "GB", ""][i % 3], language="jpn" if i % 30 == 2 else "") for i in range(300)]
+    out = build(songs, brief(config, legs=[{"genres": ["house"], "countries": ["JP"], "languages": ["jpn"]}]), config, cache)
+    assert 57 <= out["minutes"] <= 63 and all(r["country"] == "JP" or r["language"] == "jpn" for r in out["songs"]) and not out["notes"]
+    keys = [r["key"] for r in out["songs"]]
+    by_key = {s.key: s for s in songs}
+    swaps = sb.alternatives(songs, out["brief"], keys, 4, config, cache)
+    assert swaps and all(by_key[a["key"]].country == "JP" or by_key[a["key"]].language == "jpn" for a in swaps)
+    both = build([song(i, country="JP" if i % 2 else "GB", language="jpn" if i % 3 else "eng") for i in range(300)],
+                 brief(config, legs=[{"countries": ["JP"], "languages": ["eng"], "both": True}]), config, cache)
+    assert all(r["country"] == "JP" and r["language"] == "eng" for r in both["songs"])
+
+
+def test_too_few_songs_make_a_shorter_set_and_say_so(config, cache):
+    songs = [song(i, country="KR" if i < 5 else "GB") for i in range(300)]
+    out = build(songs, brief(config, legs=[{"genres": ["house"], "countries": ["KR"]}]), config, cache)
+    assert len(out["songs"]) == 5 and all(r["country"] == "KR" for r in out["songs"])
+    assert any("You have 5 songs" in n and "from Korea" in n for n in out["notes"]) and out["brief"]["minutes"] == 60
+    # A short first part doesn't stop the second one from playing.
+    two = build(songs, brief(config, legs=[{"countries": ["KR"]}, {"countries": ["GB"]}]), config, cache)
+    from_ = [r["country"] for r in two["songs"]]
+    assert from_[0] == "KR" and from_.count("GB") >= 7 and from_ == sorted(from_, reverse=True)
+    assert len(build(songs, brief(config, legs=[{"countries": ["PE"]}, {"countries": ["GB"]}]), config, cache)["songs"]) >= 8
+    with pytest.raises(ValueError, match="Peru"):
+        build(songs, brief(config, legs=[{"countries": ["PE"]}]), config, cache)
+    one = build([song(0, country="PE"), *songs], brief(config, legs=[{"countries": ["PE"]}]), config, cache)
+    assert len(one["songs"]) == 1
+
+
+def test_a_song_takes_its_artists_country_when_unknown():
+    songs = [song(1, artist="Akiko Yano", country="JP"), song(2, artist="Akiko Yano, Someone", language="zho"), song(3, artist="Nobody")]
+    sb.fill_countries(songs)
+    assert (songs[1].country, songs[1].language) == ("JP", "jpn") and songs[2].country == ""
+
+
+def test_gaps_are_filled_from_close_genres_only(config, cache):
+    techno = [song(i, bin="Techno / Trance", styles=["#techno"], country="GB") for i in range(60)] + [song(60, bin="Pop", styles=["#techno"])]
+    there = [song(70 + i, bin="Techno / Trance" if i < 6 else "Pop", styles=["#techno"] if i < 2 else [], country="KR") for i in range(40)]
+    b = sb.clean_brief({"legs": [{"genres": ["techno"], "countries": ["KR"]}]}, [*GENRES, "techno"], config)
+    out = build(techno + there, b, config, cache)
+    assert len(out["songs"]) == 6 and {r["bin"] for r in out["songs"]} == {"Techno / Trance"}
+
+
+def test_a_nationality_means_from_there_or_sung_in_it_whatever_the_ai_says(config, cache, monkeypatch):
+    monkeypatch.setattr(type(config), "provider", property(lambda self: "gemini"))
+    reply = {"legs": [{"genres": ["house"], "decades": [], "countries": ["JP"], "languages": [], "both": False, "share": 1}]}
+    monkeypatch.setattr(sb, "ask", lambda *a, **k: json.loads(json.dumps(reply)))
+    assert sb.read_prompt("japanese house", None, GENRES, config, cache)[0]["legs"][0]["languages"] == ["jpn"]
+    assert sb.read_prompt("house from japan", None, GENRES, config, cache)[0]["legs"][0]["languages"] == []

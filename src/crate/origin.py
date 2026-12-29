@@ -43,6 +43,22 @@ LANGUAGE_NAMES = {
     "xho": "xhosa", "swa": "swahili", "fas": "persian", "ron": "romanian", "hun": "hungarian",
     "cat": "catalan", "pcm": "pidgin", "zxx": "instrumental", "mul": "multilingual",
 }
+# How people name where music is from: (countries, languages it is sung in). "Japanese house" means either.
+NATIONALITIES = {
+    "japanese": (["JP"], ["jpn"]), "korean": (["KR"], ["kor"]), "chinese": (["CN", "TW", "HK"], ["zho", "yue"]), "taiwanese": (["TW"], []),
+    "spanish": (["ES"], ["spa"]), "mexican": (["MX"], []), "colombian": (["CO"], []), "argentinian": (["AR"], []), "argentine": (["AR"], []),
+    "cuban": (["CU"], []), "chilean": (["CL"], []), "peruvian": (["PE"], []), "venezuelan": (["VE"], []), "puerto rican": (["PR"], []),
+    "dominican": (["DO"], []), "brazilian": (["BR"], ["por"]), "portuguese": (["PT"], ["por"]), "french": (["FR"], ["fra"]),
+    "german": (["DE"], ["deu"]), "italian": (["IT"], ["ita"]), "dutch": (["NL"], ["nld"]), "belgian": (["BE"], []), "swiss": (["CH"], []),
+    "austrian": (["AT"], []), "swedish": (["SE"], ["swe"]), "norwegian": (["NO"], ["nor"]), "danish": (["DK"], ["dan"]),
+    "finnish": (["FI"], ["fin"]), "icelandic": (["IS"], []), "irish": (["IE"], []), "polish": (["PL"], ["pol"]), "greek": (["GR"], ["ell"]),
+    "turkish": (["TR"], ["tur"]), "russian": (["RU"], ["rus"]), "ukrainian": (["UA"], ["ukr"]), "israeli": (["IL"], ["heb"]),
+    "lebanese": (["LB"], []), "egyptian": (["EG"], []), "moroccan": (["MA"], []), "nigerian": (["NG"], []), "ghanaian": (["GH"], []),
+    "south african": (["ZA"], []), "kenyan": (["KE"], []), "senegalese": (["SN"], []), "indian": (["IN"], []), "pakistani": (["PK"], []),
+    "thai": (["TH"], ["tha"]), "vietnamese": (["VN"], ["vie"]), "filipino": (["PH"], ["tgl"]), "indonesian": (["ID"], ["ind"]),
+    "malaysian": (["MY"], []), "australian": (["AU"], []), "jamaican": (["JM"], []), "canadian": (["CA"], []), "american": (["US"], []),
+    "british": (["GB"], []), "english": ([], ["eng"]),
+}
 # Discogs uses country names.
 _DISCOGS = {"us": "US", "usa": "US", "uk": "GB", "japan": "JP", "germany": "DE", "france": "FR",
             "mexico": "MX", "brazil": "BR", "spain": "ES", "italy": "IT", "netherlands": "NL",
@@ -205,6 +221,9 @@ def _vote(clues: list[Clue], attr: str) -> tuple[str, float, float, list[str]]:
 def combine(clues: list[Clue]) -> Origin:
     country, c_score, c_total, c_src = _vote(clues, "country")
     language, l_score, l_total, l_src = _vote(clues, "language")
+
+    if country == "JP" and language == "zho" and l_src == ["script"]:
+        language = "jpn"  # a kanji-only title by an artist from Japan is Japanese
 
     def level(best_score: float, total: float, srcs: list[str]) -> str:
         if not best_score:

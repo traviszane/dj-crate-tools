@@ -330,7 +330,7 @@
     <h3>Set roles</h3>
     <p><b>Set roles</b> gives each looked-up song one job in a set: opener, momentum booster, maintainer, energy reset, peak or pivot. OCDJ measures the whole song on this Mac, compares it with songs in the same bin, and asks Gemini twice. When the answers aren&rsquo;t clear, the song goes under <b>Not sure yet</b> and nothing is written. Correct one in its panel, or several at once with Set role: your choice always wins, and OCDJ shows your corrections to the AI so it learns your taste. Change what each role means in <code>roles.toml</code>.</p>
     <h3>Build a set</h3>
-    <p>Type what you want or click the choices, and OCDJ plans a running order from songs you own. It sets the energy curve, gives each spot a set role, asks Gemini how well songs suit the mood, then orders them so tempo and key mix. Lock the songs you like, <b>Swap</b> one for the next best fit, or type a change such as &ldquo;make the middle harder&rdquo;. <b>Send to Rekordbox</b> makes a playlist in that order. BPM and key come from Rekordbox once it has analyzed a song, else OCDJ measures them, which is right most of the time but not always. It can&rsquo;t hear clashing vocals or explicit lyrics, so play it through first.</p>
+    <p>Type what you want or click the choices, and OCDJ plans a running order from songs you own. It sets the energy curve, gives each spot a set role, asks Gemini how well songs suit the mood, then orders them so tempo and key mix. Lock the songs you like, <b>Swap</b> one for the next best fit, or type a change such as &ldquo;make the middle harder&rdquo;. Name a country or language (&ldquo;Japanese house&rdquo;, &ldquo;sung in Spanish&rdquo;) and every song will match it; if you don&rsquo;t have enough, the set is shorter and says so. Songs whose country and language aren&rsquo;t known are left out, and you can set those in the Library tab. <b>Send to Rekordbox</b> makes a playlist in that order. BPM and key come from Rekordbox once it has analyzed a song, else OCDJ measures them, which is right most of the time but not always. It can&rsquo;t hear clashing vocals or explicit lyrics, so play it through first.</p>
     <h3>Find new music</h3>
     <p>OCDJ looks at the artists, labels and styles in your bins and asks each source for songs you don&rsquo;t have, with the reason for every pick. Press play for a 30-second preview. <b>Want</b> puts a song on your want list with store links, and it&rsquo;s marked when the file shows up in your library. <b>Not for me</b> hides it. Both teach the next search. Pick a genre first to search only for that bin. Only names of artists, songs, labels and styles are sent out.</p>
     <p><b>Check a tracklist</b> takes the text of any set&rsquo;s tracklist, from YouTube, SoundCloud or anywhere else, and shows what you&rsquo;re missing. With a YouTube key you can paste the video&rsquo;s link instead.</p>
@@ -729,6 +729,8 @@ function job(j) {
 const SET = { opt: null, brief: null, songs: [], out: null, locked: new Set(), avoid: new Set(), seed: 0, swap: null, busy: "" };
 const ROLE_SHORT = (id) => (SET.opt.roles[id] || id || "");
 const genreLabel = (g) => (SET.opt.genres.find(([k]) => k === g) || [, g])[1].replace(/-/g, " ");
+const placeName = (c) => ([...SET.opt.countries, ...SET.opt.languages].find(([k]) => k === c) || [])[1] || Object.fromEntries([...DATA.countries, ...DATA.languages])[c] || c;
+const originText = (l) => [l.countries.length ? `from ${l.countries.map(placeName).join(" or ")}` : "", l.languages.length ? `sung in ${l.languages.map(placeName).join(" or ")}` : ""].filter(Boolean).join(l.both ? " and " : " or ");
 async function openSets() {
   if (!SET.opt) $("setForm").innerHTML = `<div class="panel muted">Getting your songs ready&hellip;</div>`;
   SET.opt = await api("/api/set/options", {});
@@ -742,6 +744,8 @@ function setForm() {
   const b = SET.brief, o = SET.opt;
   const pill = (act, v, label, on, title) => `<button class="pill" data-set="${act}" data-v="${esc(v)}" aria-pressed="${!!on}" title="${esc(title || "")}">${esc(label)}</button>`;
   const row = (label, html) => `<div class="pick"><span class="label">${label}</span>${html}</div>`;
+  const origin = (act, any, more, list, on) => pill(act, "", any, !on.length) + [...new Set([...list.slice(0, 8).map(([c]) => c), ...on])].map((c) => pill(act, c, placeName(c), on.includes(c), `${(list.find(([k]) => k === c) || [])[2] || 0} songs`)).join("") +
+    (list.length > 8 ? `<select data-set="more${act}" aria-label="${more}"><option value="">${more}&hellip;</option>${list.slice(8).filter(([c]) => !on.includes(c)).map(([c, n, k]) => `<option value="${esc(c)}">${esc(n)} (${k})</option>`).join("")}</select>` : "");
   const legs = b.legs.map((leg, i) => {
     const main = o.genres.slice(0, o.main), more = o.genres.slice(o.main);
     const extra = leg.genres.filter((g) => !main.some(([k]) => k === g));
@@ -749,9 +753,11 @@ function setForm() {
       pill("genre", "", "Anything", !leg.genres.length) + [...main, ...extra.map((g) => [g, genreLabel(g)])].map(([g, n]) => pill("genre", g, n, leg.genres.includes(g))).join("") +
       `<select data-set="moregenre" aria-label="More styles"><option value="">More styles&hellip;</option>${more.map(([g]) => `<option value="${esc(g)}">${esc(genreLabel(g))}</option>`).join("")}</select>` +
       (b.legs.length > 1 ? `<button class="btn" data-set="dropleg">Remove</button>` : "")) +
-      row("Released", pill("decade", "", "Any", !leg.decades.length) + o.decades.map((d) => pill("decade", d, d, leg.decades.includes(d))).join("")) + `</div>`;
+      row("Released", pill("decade", "", "Any", !leg.decades.length) + o.decades.map((d) => pill("decade", d, d, leg.decades.includes(d))).join("")) +
+      row("From", origin("country", "Anywhere", "More countries", o.countries, leg.countries)) + row("Sung in", origin("language", "Any language", "More languages", o.languages, leg.languages)) +
+      (leg.countries.length && leg.languages.length ? row("Match", pill("both", "", "Either one", !leg.both, "From there, or sung in that language") + pill("both", "1", "Both", leg.both, "From there and sung in that language")) : "") + `</div>`;
   }).join("");
-  const legText = b.legs.map((l) => [...l.genres.map(genreLabel), ...l.decades].join(", ") || "any genre").join(" → ");
+  const legText = b.legs.map((l) => [...l.genres.map(genreLabel), ...l.decades, originText(l)].filter(Boolean).join(", ") || "any genre").join(" → ");
   const name = (list, id) => (list.find((x) => x.id === id) || {}).name;
   const fine = b.energy || b.peaks !== "any" || b.known !== "any" || b.pace || b.bpm_min || b.bpm_max;
   $("setForm").innerHTML = `<details class="panel" id="setChoices" ${SET.formOpen ?? !SET.songs.length ? "open" : ""}><summary><b>Choices</b> <span class="muted">${esc([`${b.minutes} min`, name(o.shapes, b.shape), name(o.places, b.place), legText].filter(Boolean).join(" · "))}</span></summary><div style="margin-top:12px">` +
@@ -787,9 +793,10 @@ function setOut() {
   if (!o) { $("setOut").innerHTML = ""; return; }
   const clock = (m) => `${Math.floor(m / 60)}:${String(Math.floor(m % 60)).padStart(2, "0")}`;
   const move = (m) => (m ? `<span class="mv-${m.grade}">${{ smooth: "Smooth", fine: "Fine", careful: "Careful", cut: "Hard cut" }[m.grade]}</span><div class="muted" style="font-size:12px">${esc(m.tempo)}, ${esc(m.keys)}</div>` : '<span class="muted">—</span>');
+  const showFrom = SET.brief.legs.some((l) => l.countries.length || l.languages.length);
   const rows = o.songs.map((s, i) => `<tr class="setrow ${SET.locked.has(s.key) ? "locked" : ""}" data-i="${i}">
     <td class="mono muted">${clock(s.at)}</td>
-    <td class="t"><div class="row">${playBtn(s.key, s.title)}<div><b>${esc(s.title)}</b><div class="a">${esc(s.artist || "Unknown artist")}${s.year ? ` &middot; ${s.year}` : ""}</div></div></div></td>
+    <td class="t"><div class="row">${playBtn(s.key, s.title)}<div><b>${esc(s.title)}</b><div class="a">${esc(s.artist || "Unknown artist")}${s.year ? ` &middot; ${s.year}` : ""}${showFrom && (s.country || s.language) ? ` &middot; ${esc([s.country, s.language].filter(Boolean).map(placeName).join(", "))}` : ""}</div></div></div></td>
     <td class="mono">${Number(s.bpm).toFixed(s.bpm % 1 ? 1 : 0)}</td><td class="mono">${esc(s.camelot || "?")}</td>
     <td>${move(s.move)}</td>
     <td class="hide-sm"><span class="meter"><b style="width:${s.energy}%"></b></span>${s.energy}</td>
@@ -829,6 +836,8 @@ $("setForm").addEventListener("change", (e) => {
   if (el.dataset.set === "minutesbox") b.minutes = Math.min(Math.max(v || 60, 10), 480);
   else if (el.dataset.set === "bpm_min" || el.dataset.set === "bpm_max") b[el.dataset.set] = v;
   else if (el.dataset.set === "moregenre" && el.value) b.legs[+el.closest("[data-leg]").dataset.leg].genres.push(el.value);
+  else if (el.dataset.set === "morecountry" && el.value) b.legs[+el.closest("[data-leg]").dataset.leg].countries.push(el.value);
+  else if (el.dataset.set === "morelanguage" && el.value) b.legs[+el.closest("[data-leg]").dataset.leg].languages.push(el.value);
   else return;
   setForm();
 });
@@ -857,7 +866,10 @@ $("tab-sets").addEventListener("click", async (e) => {
   else if (["shape", "place", "peaks", "known", "pace"].includes(act)) b[act] = v;
   else if (act === "genre") leg.genres = flip(leg.genres);
   else if (act === "decade") leg.decades = flip(leg.decades);
-  else if (act === "addleg") { b.legs.push({ genres: [], decades: [], share: 1 / b.legs.length }); }
+  else if (act === "country") leg.countries = flip(leg.countries);
+  else if (act === "language") leg.languages = flip(leg.languages);
+  else if (act === "both") leg.both = v === "1";
+  else if (act === "addleg") { b.legs.push({ genres: [], decades: [], countries: [], languages: [], both: false, share: 1 / b.legs.length }); }
   else if (act === "dropleg") b.legs.splice(+legEl.dataset.leg, 1);
   else if (act === "clearvibe") b.vibe = "";
   else if (act === "lock") { SET.locked.has(keys[i]) ? SET.locked.delete(keys[i]) : SET.locked.add(keys[i]); return setOut(); }

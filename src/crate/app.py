@@ -129,7 +129,7 @@ class App:
             if action == "options":
                 pick = ("id", "name", "about")
                 return {"ready": len(songs), "total": len(self.tracks(config, cache)), "genres": [[g, MAIN_STYLES.get(g, g)] for g in genres],
-                        "main": len(bins) + len(MAIN_STYLES), "decades": sb.DECADES, "ai": config.provider != "fake",
+                        "main": len(bins) + len(MAIN_STYLES), "decades": sb.DECADES, **sb.origin_names(songs), "ai": config.provider != "fake",
                         "shapes": [{k: s[k] for k in (*pick, "curve")} for s in settings.get("shape", [])],
                         "places": [{k: s[k] for k in pick} for s in settings.get("place", [])],
                         "roles": {r["id"]: r["name"] for r in config.settings("roles").get("role", [])},

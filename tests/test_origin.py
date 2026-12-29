@@ -51,3 +51,12 @@ def test_ai_breaks_the_tie():
 def test_instrumental_and_mandarin_hashtags():
     assert Origin(country="CN", language="zho").hashtags() == ["#from-china", "#lang-mandarin"]
     assert Origin(language="zxx").hashtags() == ["#lang-instrumental"]
+
+
+def test_a_kanji_title_from_japan_is_japanese_not_mandarin():
+    from crate.origin import Clue, combine
+
+    kanji = Clue("script", "", "zho", 1.5, "han characters")
+    assert combine([Clue("musicbrainz-artist", "JP", "", 3.0), kanji]).language == "jpn"
+    assert combine([Clue("musicbrainz-artist", "TW", "", 3.0), kanji]).language == "zho" and combine([kanji]).language == "zho"
+    assert combine([Clue("musicbrainz-artist", "JP", "", 3.0), kanji, Clue("musicbrainz-work", "", "zho", 3.0)]).language == "zho"  # really sung in it
