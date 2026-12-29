@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 import time
 from pathlib import Path
 from typing import Any, Iterator
@@ -14,7 +15,8 @@ class Cache:
     def __init__(self, path: Path):
         path.parent.mkdir(parents=True, exist_ok=True)
         self.path = path
-        # Used by one thread at a time; the last user may be another thread than the one that opened it.
+        # Several threads may share it: the lock lets one in at a time.
+        self.lock = threading.RLock()
         self.db = sqlite3.connect(path, check_same_thread=False, timeout=30)
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute(
@@ -24,37 +26,45 @@ class Cache:
         self.db.commit()
 
     def get(self, ns: str, key: str, default: Any = None) -> Any:
-        row = self.db.execute("SELECT value FROM kv WHERE ns=? AND key=?", (ns, key)).fetchone()
+        with self.lock:
+            row = self.db.execute("SELECT value FROM kv WHERE ns=? AND key=?", (ns, key)).fetchone()
         return json.loads(row[0]) if row else default
 
     def has(self, ns: str, key: str) -> bool:
-        return self.db.execute("SELECT 1 FROM kv WHERE ns=? AND key=?", (ns, key)).fetchone() is not None
+        with self.lock:
+            return self.db.execute("SELECT 1 FROM kv WHERE ns=? AND key=?", (ns, key)).fetchone() is not None
 
     def set(self, ns: str, key: str, value: Any) -> None:
-        self.db.execute(
-            "INSERT OR REPLACE INTO kv VALUES (?, ?, ?, ?)",
-            (ns, key, json.dumps(value, ensure_ascii=False), time.time()),
-        )
-        self.db.commit()
+        with self.lock:
+            self.db.execute(
+                "INSERT OR REPLACE INTO kv VALUES (?, ?, ?, ?)",
+                (ns, key, json.dumps(value, ensure_ascii=False), time.time()),
+            )
+            self.db.commit()
 
     def delete(self, ns: str, key: str) -> None:
-        self.db.execute("DELETE FROM kv WHERE ns=? AND key=?", (ns, key))
-        self.db.commit()
+        with self.lock:
+            self.db.execute("DELETE FROM kv WHERE ns=? AND key=?", (ns, key))
+            self.db.commit()
 
     def items(self, ns: str) -> Iterator[tuple[str, Any]]:
-        for key, value in self.db.execute("SELECT key, value FROM kv WHERE ns=?", (ns,)):
+        with self.lock:
+            rows = self.db.execute("SELECT key, value FROM kv WHERE ns=?", (ns,)).fetchall()
+        for key, value in rows:
             yield key, json.loads(value)
 
     def all(self, ns: str) -> dict[str, Any]:
         return dict(self.items(ns))
 
     def count(self, ns: str) -> int:
-        return self.db.execute("SELECT COUNT(*) FROM kv WHERE ns=?", (ns,)).fetchone()[0]
+        with self.lock:
+            return self.db.execute("SELECT COUNT(*) FROM kv WHERE ns=?", (ns,)).fetchone()[0]
 
     def forget(self, ns: str, older_than_days: float) -> None:
         """Drop entries saved more than N days ago."""
-        self.db.execute("DELETE FROM kv WHERE ns=? AND updated<?", (ns, time.time() - older_than_days * 86400))
-        self.db.commit()
+        with self.lock:
+            self.db.execute("DELETE FROM kv WHERE ns=? AND updated<?", (ns, time.time() - older_than_days * 86400))
+            self.db.commit()
 
     def close(self) -> None:
         self.db.close()

@@ -126,13 +126,15 @@ def pick(hits: list[dict], artist: str, title: str, duration: float = 0) -> dict
     return {"language": "zxx", "from": "lyrics"} if silent else {}
 
 
-def look_up(t, http) -> dict:
+def look_up(t, http, fix: dict | None = None) -> dict:
     """One song's language from lyrics. {} = LRCLIB doesn't have it."""
     if NO_WORDS.search(f"{t.title} {t.mix}"):
         return {"language": "zxx", "from": "title"}
     artist, title = t.artist, t.title
-    if not artist and " - " in title:
-        return {}
+    if not artist and fix:
+        artist, title = fix["artist"], fix["title"]
+    elif not artist and " - " in title:  # "Night Song - Some Singer": the artist slipped into the title
+        title, artist = title.split(" - ", 1)[0], title.rsplit(" - ", 1)[1]
     for params in ({"artist_name": lead(artist), "track_name": bare(title)}, {"q": f"{bare(title)} {artist}"}):
         if not artist or not bare(title):
             return {}
@@ -174,7 +176,8 @@ def run_lyrics(tracks, results: dict, config, cache, make_http=None, on_step=lam
         if should_stop():
             return t, None
         try:
-            return t, look_up(t, http)
+            r = results.get(t.key) or {}
+            return t, look_up(t, http, r.get("tag_fix") if r.get("status") == "matched" else None)
         except Exception as e:  # noqa: BLE001 - one song's trouble doesn't stop the rest; it's asked again next time
             print(f"lyrics: {type(e).__name__}: {e}", flush=True)
             return t, None

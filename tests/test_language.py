@@ -116,3 +116,22 @@ def test_ai_leaves_requests_for_sets_and_says_what_waits(config, cache, gemini):
     out = L.run_ai([track(f"k{i}", title=f"t{i}") for i in range(10)], {}, config, cache, keep=10)
     assert out["asked"] == 4 and out["left"] == 6 and "tomorrow" in out["note"]
     assert Usage(cache, 12).used == 2
+
+
+def test_an_artist_hidden_in_the_title_is_still_looked_up():
+    asked = []
+    http = types.SimpleNamespace(get_json=lambda url, params: asked.append(params) or [hit(EN)])
+    assert L.look_up(track(artist="", title="Night Song - Some Singer"), http)["language"] == "eng"
+    assert L.look_up(track(artist="", title="Nite Sng"), http, {"artist": "Some Singer", "title": "Night Song"})["language"] == "eng"
+    assert asked[0] == asked[1] == {"artist_name": "Some Singer", "track_name": "Night Song"}
+
+
+def test_the_cache_can_be_shared_by_threads(cache):
+    from concurrent.futures import ThreadPoolExecutor
+
+    def work(i):
+        cache.set("x", str(i % 7), i)
+        return cache.get("x", str(i % 7)) is not None and len(cache.all("x")) > 0
+
+    with ThreadPoolExecutor(8) as pool:
+        assert all(pool.map(work, range(400)))
