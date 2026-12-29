@@ -178,6 +178,8 @@ def origin_with(origin: dict, lyrics: dict, ai: dict, heard: dict | None = None)
     # Bilingual songs are common, so an AI that places the song elsewhere needs a lot of clear English to be overruled.
     if ears == "eng" and not (foreign and (sure == "know" or sure == "likely" and heard["clear"] < 20)):
         return origin | {"language": "eng", "language_from": "heard"}
+    if heard and ears != "eng" and said == heard["reads_as"] == "eng" and heard["words"] >= 12:  # two weak clues that agree
+        return origin | {"language": "eng", "language_from": "heard"}
     if ears == "bits" and (sure == "guess" or said in ("", "zxx")):
         return origin | {"language": "zxx", "language_from": "heard"}
     if ears == "other":  # someone sings, and not in English

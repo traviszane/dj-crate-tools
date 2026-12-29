@@ -51,7 +51,7 @@ class Ear:
         if "\n" in path:
             return {"error": "unusual file name"}
         if self.proc is None or self.proc.poll() is not None:
-            self.proc = subprocess.Popen([str(self.binary)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+            self.proc = subprocess.Popen(["/usr/bin/nice", "-n", "10", str(self.binary)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
         watchdog = threading.Timer(PATIENCE, self.proc.kill)
         watchdog.start()
         try:

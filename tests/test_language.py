@@ -94,6 +94,7 @@ def test_listening_beats_a_guess():
     assert best(ai("kor", "know"), ENGLISH) == ("kor", "ai")  # bilingual
     assert best(ai("zxx"), BITS) == ("zxx", "heard") and best(ai("eng", "likely"), BITS) == ("eng", "ai")
     assert best(ai("spa"), SPANISH) == ("spa", "heard")
+    assert best(ai("eng"), ears(words=20, clear=3, reads_as="eng")) == ("eng", "heard")
     assert best(ai("jpn", "likely"), FOREIGN) == ("jpn", "ai")
     assert best(ai("eng", "likely"), FOREIGN) == ("eng", "guess")  # the two disagree
     flag = {"language": "zxx", "from": "lyrics"}
