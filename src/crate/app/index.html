@@ -227,7 +227,7 @@
         <select id="tagLimit" title="How many tracks to look up this run">
           <option value="200">next 200</option><option value="1000">next 1,000</option><option value="">all new (hours)</option>
         </select>
-        <button class="btn" data-job="languages" title="What language each song is in, from its lyrics online, then Gemini for the rest. New songs get this after Look up tracks. Only the language is kept.">Find languages</button>
+        <button class="btn" data-job="languages" title="What language each song is in, from its lyrics online, then by listening to it on this Mac, then Gemini for the rest. New songs get this after Look up tracks. Only the language is kept.">Find languages</button>
         <button class="btn" data-job="audit" title="Spectral quality check of your files (needs ffmpeg).">Quality audit</button>
         <button class="btn" data-job="vibes" title="Gemini vibe words + suggested energy. Capped per day in config.toml.">Vibes (Gemini)</button>
         <button class="btn" data-job="roles" title="Opener, booster, maintainer, reset, peak or pivot for every looked-up track, from how the whole song sounds plus Gemini. Capped per day.">Set roles</button>
@@ -318,7 +318,7 @@
   <section id="tab-help" class="help" hidden>
     <h3>The loop</h3>
     <ol>
-      <li><b>Look up tracks.</b> OCDJ asks MusicBrainz, Discogs and Last.fm about new or changed tracks, then finds what language each song is in from its lyrics (LRCLIB) and Gemini. Nothing is written to your files, and results are saved as it goes, so you can stop any time.</li>
+      <li><b>Look up tracks.</b> OCDJ asks MusicBrainz, Discogs and Last.fm about new or changed tracks, then finds what language each song is in from its lyrics (LRCLIB), by listening to it on this Mac, and from Gemini. Nothing is written to your files, and results are saved as it goes, so you can stop any time.</li>
       <li><b>Review.</b> Every row shows what the file has <i>now</i> and what OCDJ <i>proposes</i>. Click a row to see the full before/after, the match it found, and your options. Start with the <b>Needs review</b> and <b>No bin</b> chips.</li>
       <li><b>Decide.</b> Accept or reject a match, choose a bin, fix country or language, or Skip a track so it&rsquo;s never written. Select several rows to do it in bulk. Your decisions always win over the lookups.</li>
       <li><b>Write.</b> &ldquo;Review &amp; write&rdquo; shows exactly how many files and fields will change before anything happens. Each file&rsquo;s original tags are backed up first, and WAV files are never written.</li>
@@ -467,7 +467,7 @@ function syncPlay() {
   $("pToggle").classList.toggle("on", on); $("pToggle").setAttribute("aria-label", on ? "Pause" : "Play");
 }
 
-const LANG_FROM = { lyrics: "from the song&rsquo;s lyrics.", title: "the title says so.", musicbrainz: "listed on MusicBrainz.", ai: "Gemini is fairly sure.", guess: "a guess by Gemini. It&rsquo;s never written to your files. Choose the right one above to confirm or fix it.", names: "worked out from the names and tags.", you: "chosen by you." };
+const LANG_FROM = { lyrics: "from the song&rsquo;s lyrics.", title: "the title says so.", musicbrainz: "listed on MusicBrainz.", ai: "Gemini is fairly sure.", guess: "a guess by Gemini. It&rsquo;s never written to your files. Choose the right one above to confirm or fix it.", heard: "OCDJ listened to the song on this Mac.", names: "worked out from the names and tags.", you: "chosen by you." };
 async function load() {
   DATA = await api("/api/library");
   const keyed = {}; DATA.rows.forEach((r) => (keyed[r.key] = r)); DATA.byKey = keyed;
@@ -1011,7 +1011,7 @@ async function pollJob() {
   if (!j.running) {
     clearInterval(polling); polling = null;
     if (j.name === "playlists" && j.result) toast(`Playlists file ready: <code>${esc(j.result.path)}</code><br>Import playlists only (see How it works).`);
-    else if (j.name === "languages" && j.result) toast(`Found the language of ${(j.result.lyrics + j.result.ai).toLocaleString()} song(s). ${esc(j.result.note || "")}`);
+    else if (j.name === "languages" && j.result) toast(`Found the language of ${(j.result.lyrics + j.result.heard + j.result.ai).toLocaleString()} song(s). ${esc(j.result.note || "")}`);
     else if (j.name === "audit" && j.result) toast("Audit done: " + esc(Object.entries(j.result).map(([g, n]) => `${g} ${n}`).join(", ")));
     else if (j.name === "suggest" && j.result) toast(`Suggested a bin for ${j.result.suggested} genre(s).${j.result.ai ? "" : " Based on your songs only: turn on Gemini for better ones."} ${esc(j.result.note || "")}`);
     else if (j.name === "roles" && j.result) toast(`Set role chosen for ${j.result.tracks.toLocaleString()} song(s). ${esc(j.result.note || "")} ${j.result.waiting_for_lookup ? `${j.result.waiting_for_lookup.toLocaleString()} songs need Look up tracks first.` : ""}`);

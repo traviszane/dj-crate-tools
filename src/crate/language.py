@@ -4,8 +4,9 @@ Best evidence first, and `origin_with` picks the winner:
 1. The owner's own choice (always wins, applied in tagger.py).
 2. Lyrics from LRCLIB (lrclib.net: free, open, no key). Only the language is kept, never the lyrics.
 3. What MusicBrainz lists for the song.
-4. An AI that knows the song. It says how sure it is, and unsure answers are marked as guesses.
-LRCLIB's "instrumental" flag is often wrong, so an AI that is sure of a language beats it."""
+4. Listening on this Mac (listen.py): is anyone singing, and is it English?
+5. An AI that knows the song. It says how sure it is, and unsure answers are marked as guesses.
+LRCLIB's "instrumental" flag is often wrong, so clear singing or an AI that is sure of a language beats it."""
 
 from __future__ import annotations
 
@@ -15,12 +16,15 @@ import unicodedata
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from threading import Lock
 
+from .listen import NS as HEARD_NS
+from .listen import listen_all, verdict
 from .matching import fold, parse, similarity
-from .origin import _norm_lang
+from .origin import LANGUAGE_NAMES, _norm_lang
 
 NS, AI_NS = "lyrics_language", "ai_language"
 LRCLIB = "https://lrclib.net/api/search"
 NO_WORDS = re.compile(r"\b(instrumental|inst\.?|karaoke|acapella version instrumental|beats? only)\b", re.I)
+_SUNG_IN = re.compile(r"\b(english|spanish|japanese|korean|chinese|mandarin|french|german|italian|portuguese) ver(?:sion|\b)", re.I)
 _VERSION = re.compile(r"\s*[\(\[].*?[\)\]]|\s+-\s+.*$|\s+(?:feat|ft|featuring)\b.*$", re.I)
 
 # Short everyday words that give a language away. Words two languages share cancel out in the count.
@@ -130,6 +134,8 @@ def look_up(t, http, fix: dict | None = None) -> dict:
     """One song's language from lyrics. {} = LRCLIB doesn't have it."""
     if NO_WORDS.search(f"{t.title} {t.mix}"):
         return {"language": "zxx", "from": "title"}
+    if m := _SUNG_IN.search(f"{t.title} {t.mix}"):  # "Night Song - English ver."
+        return {"language": {"chinese": "zho"}.get(name := m[1].lower()) or next(c for c, n in LANGUAGE_NAMES.items() if n == name), "from": "title"}
     artist, title = t.artist, t.title
     if not artist and fix:
         artist, title = fix["artist"], fix["title"]
@@ -153,16 +159,38 @@ def unsure(lyrics: dict) -> bool:
     return lyrics.get("language") == "zxx" and lyrics.get("from") == "lyrics"
 
 
-def origin_with(origin: dict, lyrics: dict, ai: dict) -> dict:
+def needs_ears(origin: dict, lyrics: dict) -> bool:
+    """No lyrics and no MusicBrainz: only listening (or an AI) can tell."""
+    return not strong(origin) and (not lyrics.get("language") or unsure(lyrics))
+
+
+def origin_with(origin: dict, lyrics: dict, ai: dict, heard: dict | None = None) -> dict:
     """The song's origin with the best language OCDJ has. `language_from` says where it came from."""
     if strong(origin) and lyrics.get("from") != "title":
         return origin | {"language_from": "musicbrainz"}
-    sung = ai.get("language") not in (None, "", "zxx") and ai.get("sure") != "guess"
-    if lyrics.get("language") and not (unsure(lyrics) and sung):
+    if lyrics.get("language") and not unsure(lyrics):
         return origin | {"language": lyrics["language"], "language_from": lyrics["from"]}
-    if ai.get("language") and (ai["sure"] != "guess" or not origin.get("language")):
-        return origin | {"language": ai["language"], "language_from": "guess" if ai["sure"] == "guess" else "ai"}
-    return origin | {"language_from": "names" if origin.get("language") else ""}
+    said, sure = ai.get("language") or "", ai.get("sure") or "guess"
+    foreign = said not in ("", "eng", "zxx")
+    ears = verdict(heard or {})
+    if ears == "none":
+        return origin | {"language": "zxx", "language_from": "heard"}
+    # Bilingual songs are common, so an AI that places the song elsewhere needs a lot of clear English to be overruled.
+    if ears == "eng" and not (foreign and (sure == "know" or sure == "likely" and heard["clear"] < 20)):
+        return origin | {"language": "eng", "language_from": "heard"}
+    if ears == "bits" and (sure == "guess" or said in ("", "zxx")):
+        return origin | {"language": "zxx", "language_from": "heard"}
+    if ears == "other":  # someone sings, and not in English
+        if foreign and heard["reads_as"] == said:
+            return origin | {"language": said, "language_from": "heard"}
+        if not foreign:  # the AI must be wrong, or the words are too blurred to make out
+            sure = "guess"
+            said = origin.get("language") or said
+    if unsure(lyrics) and not (said and said != "zxx" and sure != "guess") and ears != "other":
+        return origin | {"language": "zxx", "language_from": lyrics["from"]}
+    if said and (sure != "guess" or not origin.get("language")):
+        return origin | {"language": said, "language_from": "guess" if sure == "guess" else "ai"}
+    return origin | {"language_from": ("guess" if ears == "other" and not foreign else "names") if origin.get("language") else ""}
 
 
 def run_lyrics(tracks, results: dict, config, cache, make_http=None, on_step=lambda d, t: None, should_stop=lambda: False, workers: int = 6) -> dict:
@@ -215,8 +243,8 @@ def run_ai(tracks, results: dict, config, cache, on_step=lambda d, t: None, shou
 
     if config.provider == "fake":
         return {"asked": 0, "left": 0, "note": "Gemini is off, so songs without lyrics online have no language yet."}
-    todo = [t for t in tracks if not cache.has(AI_NS, t.key) and (not (hit := cache.get(NS, t.key) or {}).get("language") or unsure(hit))
-            and not strong((results.get(t.key) or {}).get("origin") or {})]
+    todo = [t for t in tracks if not cache.has(AI_NS, t.key) and needs_ears((results.get(t.key) or {}).get("origin") or {}, cache.get(NS, t.key) or {})
+            and verdict(cache.get(HEARD_NS, t.key) or {}) not in ("none", "eng")]
     usage, lock = Usage(cache, config.section("vibes").get("daily_request_cap", 50)), Lock()
     size = int(config.section("vibes").get("language_batch_size", 180))
     saved, full, errors = 0, False, 0
@@ -257,12 +285,14 @@ def run_ai(tracks, results: dict, config, cache, on_step=lambda d, t: None, shou
 
 
 def run(tracks, results: dict, config, cache, make_http=None, on_step=lambda d, t: None, should_stop=lambda: False, say=lambda text: None) -> dict:
-    """Give every song a language: lyrics first, then the AI for the rest."""
+    """Give every song a language: lyrics first, then listening, then the AI for what is still open."""
     from .vibes import queue_order
 
     tracks = [t for t in queue_order(tracks) if t.key in results]
     say("Looking for lyrics to see what language each song is in...")
     lyrics = run_lyrics(tracks, results, config, cache, make_http, on_step, should_stop)
+    say("Listening on this Mac to songs with no lyrics online...")
+    ears = listen_all([t for t in tracks if needs_ears(results[t.key].get("origin") or {}, cache.get(NS, t.key) or {})], config, cache, on_step, should_stop)
     say("Asking Gemini about songs with no lyrics online...")
     ai = run_ai(tracks, results, config, cache, on_step, should_stop, int(config.section("sets").get("keep_requests", 0)))
-    return {"lyrics": lyrics["found"], "ai": ai["asked"], "left": ai["left"], "note": ai["note"]}
+    return {"lyrics": lyrics["found"], "heard": ears["heard"], "ai": ai["asked"], "left": ai["left"], "note": " ".join(x for x in (ears["note"], ai["note"]) if x)}

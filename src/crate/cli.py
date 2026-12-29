@@ -308,7 +308,7 @@ def cmd_languages(args, config, cache) -> int:
     tracks = load_library(config, cache)
     out = run(tracks, results_for(tracks, cache, config), config, cache, say=lambda text: print(text, flush=True),
               on_step=lambda d, t: print(f"  {d:,} of {t:,}", flush=True) if d % 200 == 0 or d == t else None)
-    print(f"{out['lyrics']:,} from lyrics, {out['ai']:,} from Gemini. {out['note']}")
+    print(f"{out['lyrics']:,} from lyrics, {out['heard']:,} listened to, {out['ai']:,} from Gemini. {out['note']}")
     return 0
 
 
@@ -384,7 +384,7 @@ def build_parser() -> argparse.ArgumentParser:
     b.add_argument("--open", action="store_true", help="Open the HTML buy list when done")
     b.set_defaults(fn=cmd_buy)
 
-    la = sub.add_parser("languages", help="Find what language each song is in, from lyrics and then Gemini")
+    la = sub.add_parser("languages", help="Find what language each song is in, from lyrics, listening and Gemini")
     la.set_defaults(fn=cmd_languages)
 
     dc = sub.add_parser("discover", help="Suggest songs you don't have, from Deezer, Spotify, Discogs, YouTube sets and SoundCloud")
