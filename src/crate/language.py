@@ -19,9 +19,9 @@ from threading import Lock
 from .listen import NS as HEARD_NS
 from .listen import listen_all, verdict
 from .matching import fold, parse, similarity
-from .origin import LANGUAGE_NAMES, _norm_lang
+from .origin import LANGUAGE_NAMES, NATIONALITIES, _norm_lang
 from .tongue import NS as TOLD_NS
-from .tongue import SURE, tell_all
+from .tongue import CODES, SURE, tell_all
 
 NS, AI_NS = "lyrics_language", "ai_language"
 LRCLIB = "https://lrclib.net/api/search"
@@ -162,25 +162,32 @@ def unsure(lyrics: dict) -> bool:
 
 
 def needs_ears(origin: dict, lyrics: dict) -> bool:
-    """No lyrics and no MusicBrainz: only listening (or an AI) can tell."""
-    return not strong(origin) and (not lyrics.get("language") or unsure(lyrics))
+    """No lyrics and no MusicBrainz: only listening (or an AI) can tell. "No words" is checked too, since it is often wrong."""
+    if strong(origin):
+        return origin["language"] == "zxx"
+    return (not lyrics.get("language") or unsure(lyrics))
 
 
-def settled(ears: str, told: dict, said: str) -> str:
-    """The language two kinds of listening agree on well enough to stop asking, or ""."""
-    lang, p = told.get("language", ""), told.get("p", 0)
-    if not lang:
+def _home(country: str) -> set[str]:
+    """Languages people sing in there, besides English: "JP" -> {"jpn"}."""
+    return {x for places, tongues in NATIONALITIES.values() if country in places for x in tongues}
+
+
+def settled(heard: dict, told: dict, said: str = "", country: str = "") -> str:
+    """The language Whisper named, if that is sure enough for this song, or ""."""
+    lang, p, ears = told.get("language", ""), told.get("p", 0), verdict(heard)
+    if not lang or said not in ("", "zxx", *CODES.values()):  # it calls Taiwanese or Amis "Mandarin": it doesn't know them
         return ""
-    if lang == "eng":  # Whisper also says English when there is hardly any voice, so it needs clear singing or a second opinion
-        return "eng" if ears != "bits" and (p >= 0.85 or p >= SURE and said == "eng") else ""
-    return lang if p >= (0.8 if ears == "bits" else SURE) else ""
+    if lang == "eng":  # it also says English when there is hardly any voice, so that needs clear singing or a second opinion
+        agrees = said == "eng" or heard["reads_as"] == "eng" and heard["words"] >= 5
+        return "eng" if ears != "bits" and p >= (0.55 if agrees else 0.85) else ""
+    return lang if p >= (SURE if ears != "bits" and (lang == said or lang in _home(country)) else 0.8) else ""
 
 
-def needs_whisper(heard: dict, ai: dict) -> bool:
-    """Singing that isn't plainly English, or that the AI places elsewhere."""
-    ears, said = verdict(heard), ai.get("language") or ""
-    foreign = said not in ("", "eng", "zxx")
-    return ears in ("other", "unclear") or foreign and ears in ("eng", "bits")
+def needs_whisper(heard: dict, ai: dict, country: str = "") -> bool:
+    """Singing that isn't plainly English, or that comes from somewhere with its own language."""
+    said = ai.get("language") or ""
+    return verdict(heard) in ("other", "unclear", "bits") or verdict(heard) == "eng" and (said not in ("", "eng", "zxx") or bool(_home(country)))
 
 
 def origin_with(origin: dict, lyrics: dict, ai: dict, heard: dict | None = None, told: dict | None = None) -> dict:
@@ -188,17 +195,19 @@ def origin_with(origin: dict, lyrics: dict, ai: dict, heard: dict | None = None,
     def is_(language: str, source: str) -> dict:
         return origin | {"language": language, "language_from": source}
 
+    heard = heard or {}
     if strong(origin) and lyrics.get("from") != "title":
+        if origin["language"] == "zxx" and verdict(heard) == "eng" and heard["clear"] >= 20:
+            return is_("eng", "heard")  # listed as having no words, but they are plain to hear
         return origin | {"language_from": "musicbrainz"}
     if lyrics.get("language") and not unsure(lyrics):
         return is_(lyrics["language"], lyrics["from"])
-    heard = heard or {}
     said, sure = ai.get("language") or "", ai.get("sure") or "guess"
     foreign = said not in ("", "eng", "zxx")
     ears = verdict(heard)
     if ears == "none":
         return is_("zxx", "heard")
-    if needs_whisper(heard, ai) and (lang := settled(ears, told or {}, said)):
+    if needs_whisper(heard, ai, origin.get("country", "")) and (lang := settled(heard, told or {}, said, origin.get("country", ""))):
         return is_(lang, "heard")
     # Bilingual songs are common, so an AI that places the song elsewhere needs a lot of clear English to be overruled.
     if ears == "eng" and not (foreign and (sure == "know" or sure == "likely" and heard["clear"] < 20)):
@@ -267,7 +276,7 @@ def run_ai(tracks, results: dict, config, cache, on_step=lambda d, t: None, shou
 
     if config.provider == "fake":
         return {"asked": 0, "left": 0, "note": "Gemini is off, so songs without lyrics online have no language yet."}
-    todo = [t for t in tracks if not cache.has(AI_NS, t.key) and needs_ears((results.get(t.key) or {}).get("origin") or {}, cache.get(NS, t.key) or {})
+    todo = [t for t in tracks if not cache.has(AI_NS, t.key) and not strong((results.get(t.key) or {}).get("origin") or {}) and needs_ears((results.get(t.key) or {}).get("origin") or {}, cache.get(NS, t.key) or {})
             and verdict(cache.get(HEARD_NS, t.key) or {}) not in ("none", "eng")]
     usage, lock = Usage(cache, config.section("vibes").get("daily_request_cap", 50)), Lock()
     size = int(config.section("vibes").get("language_batch_size", 180))
@@ -321,5 +330,5 @@ def run(tracks, results: dict, config, cache, make_http=None, on_step=lambda d, 
     ai = run_ai(tracks, results, config, cache, on_step, should_stop, int(config.section("sets").get("keep_requests", 0)))
     say("Listening again to songs that aren't sung in clear English...")
     told = tell_all([t for t in tracks if needs_ears(results[t.key].get("origin") or {}, cache.get(NS, t.key) or {})
-                     and needs_whisper(cache.get(HEARD_NS, t.key) or {}, cache.get(AI_NS, t.key) or {})], config, cache, on_step, should_stop)
+                     and needs_whisper(cache.get(HEARD_NS, t.key) or {}, cache.get(AI_NS, t.key) or {}, (results[t.key].get("origin") or {}).get("country", ""))], config, cache, on_step, should_stop)
     return {"lyrics": lyrics["found"], "heard": ears["heard"], "ai": ai["asked"], "left": ai["left"], "note": " ".join(x for x in (ears["note"], told["note"], ai["note"]) if x)}

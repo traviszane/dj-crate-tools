@@ -113,7 +113,25 @@ def test_whisper_settles_what_isnt_plain_english():
     assert best(SILENT, "eng", 0.99) == ("zxx", "heard") and best(BITS, "eng", 0.99) == ("zxx", "heard")
     korean = {"language": "kor", "sure": "know"}
     assert best(ENGLISH, "eng", 0.95, korean) == ("eng", "heard") and best(ENGLISH, "kor", 0.7, korean) == ("kor", "heard")
+    assert best(FOREIGN, "kor", 0.7)[1] == "guess" and best(FOREIGN, "kor", 0.7, {"language": "kor", "sure": "guess"}) == ("kor", "heard")
+    assert best(FOREIGN, "zho", 0.95, {"language": "nan", "sure": "know"}) == ("nan", "ai")  # Whisper doesn't know Taiwanese
+    assert L.origin_with({"country": "JP"}, {}, {}, FOREIGN, {"language": "jpn", "p": 0.7})["language"] == "jpn"
     assert best(BITS, "spa", 0.9, {"language": "spa", "sure": "guess"}) == ("spa", "heard")
+
+
+def test_who_gets_a_second_opinion():
+    english = {"language": "eng", "sure": "likely"}
+    assert not L.needs_whisper(ENGLISH, english, "US") and L.needs_whisper(ENGLISH, english, "JP")
+    assert not L.needs_whisper(SILENT, english, "JP") and L.needs_whisper(BITS, english, "US") and not L.needs_whisper({}, {}, "")
+    weak = ears(words=60, clear=14, reads_as="eng")  # mostly blurred: not plain English yet
+    assert L.needs_whisper(weak, english, "US")
+    assert L.origin_with({}, {}, {}, weak, {"language": "eng", "p": 0.6})["language_from"] == "heard"
+
+
+def test_no_words_on_musicbrainz_can_be_overheard():
+    listed = {"language": "zxx", "clues": [{"source": "musicbrainz-work", "language": "zxx"}]}
+    assert L.needs_ears(listed, {}) and L.origin_with(listed, {}, {}, SILENT)["language_from"] == "musicbrainz"
+    assert L.origin_with(listed, {}, {}, ENGLISH)["language"] == "eng"
 
 
 def test_whisper_hears_two_stretches_and_is_optional(config, cache, tmp_path, capsys):

@@ -87,16 +87,16 @@ def numbers(heard: dict) -> dict:
 
 
 def verdict(h: dict) -> str:
-    """"none" (nobody sings), "eng", "other" (clear singing that isn't English), "bits" (a few vocal sounds), or "" (not heard)."""
+    """"none" (nobody sings), "eng", "other" (clear singing that isn't plain English), "bits" (a few vocal sounds), or "" (not heard)."""
     if not h:
         return ""
-    if h["voice"] < 0.35 and h["speech"] < 0.4:
+    if h["voice"] < 0.25 and h["speech"] < 0.4:
         return "none"
-    if h["reads_as"] == "eng" and h["words"] >= 12 and h["clear"] >= 6:
+    if h["reads_as"] == "eng" and h["words"] >= 12 and h["clear"] >= max(12, 0.3 * h["words"]):
         return "eng"
     if h["voiced"] < 0.12 and h["spoken"] < 0.05 and h["words"] < 6:
         return "bits"
-    return "other" if h["english"] and h["clear"] < 6 and (h["voiced"] >= 0.2 or h["spoken"] >= 0.1) else "unclear"
+    return "other" if h["english"] and h["clear"] < 12 and (h["voiced"] >= 0.2 or h["spoken"] >= 0.1) else "unclear"
 
 
 def listen_all(tracks, config, cache, on_step=lambda d, t: None, should_stop=lambda: False, workers: int = 2, make_ear=None) -> dict:

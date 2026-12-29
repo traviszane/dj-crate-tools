@@ -46,13 +46,13 @@ for group, t in picked:
 for group in groups:
     print(f"{group:6}", {k: table[group, k] for k in ("right", "not sure", "wrong")})
 
-sung = [(results[t.key]["origin"]["language"], t) for g, t in picked if g != "zxx" and verdict(cache.get(NS, t.key) or {}) in ("other", "unclear")]
+sung = [(results[t.key]["origin"]["language"], t) for g, t in picked if g != "zxx" and verdict(cache.get(NS, t.key) or {}) in ("other", "unclear", "bits")]
 if note := tell_all([t for _, t in sung], config, cache)["note"]:
     print(note)
 else:
     named: Counter = Counter()
     for true, t in sung:
-        got = settled(verdict(cache.get(NS, t.key)), cache.get(TOLD, t.key) or {}, "")
+        got = settled(cache.get(NS, t.key), cache.get(TOLD, t.key) or {}, "", results[t.key]["origin"].get("country", ""))
         named["right" if got == true else "not sure" if not got else "wrong"] += 1
         if got != true:
             print(f"{true}, named {got or 'nothing'}: {t.artist} - {t.title}")
