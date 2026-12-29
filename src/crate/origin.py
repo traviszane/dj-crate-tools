@@ -105,6 +105,7 @@ class Origin:
     clues: list[dict] = field(default_factory=list)
     agreed: list[str] = field(default_factory=list)  # sources that support the result
     needs_ai: bool = False  # clues disagree or are missing
+    language_from: str = ""  # lyrics | title | musicbrainz | ai | guess | names | you (language.py)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -113,7 +114,7 @@ class Origin:
         tags = []
         if self.country:
             tags.append("#from-" + COUNTRY_NAMES.get(self.country, self.country.lower()))
-        if self.language:
+        if self.language and self.language_from != "guess":  # guesses are shown in the app, never written
             tags.append("#lang-" + LANGUAGE_NAMES.get(self.language, self.language))
         return tags
 

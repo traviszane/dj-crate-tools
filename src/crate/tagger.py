@@ -20,6 +20,8 @@ from pathlib import Path
 from .buckets import Buckets, collect_tags, hashtag
 from .cache import Cache
 from .library import Track
+from .language import AI_NS, origin_with
+from .language import NS as LYRICS_NS
 from .origin import Clue, Origin, apply_ai, combine, gather_clues
 from .matching import fixed_tags, readings
 from .sources import deezer, discogs, itunes, lastfm, musicbrainz
@@ -238,7 +240,7 @@ def apply_decision(result: dict, decision: dict | None) -> dict:
         if decision.get("country") is not None:
             o["country"] = decision["country"]
         if decision.get("language") is not None:
-            o["language"] = decision["language"]
+            o.update(language=decision["language"], language_from="you")
         o.update(confidence="high", needs_ai=False, agreed=["you"])
         r["origin"] = o
     if decision.get("skip"):
@@ -250,6 +252,7 @@ def results_for(tracks: list[Track], cache: Cache, config=None) -> dict[str, dic
     """Saved results for unchanged tracks. With config, buckets are recomputed from the current
     buckets.toml and your review decisions are applied."""
     buckets = Buckets(config.settings("buckets")) if config is not None else None
+    lyrics, asked = cache.all(LYRICS_NS), cache.all(AI_NS)
     out = {}
     for t in tracks:
         hit = cache.get("tag_state", t.key)
@@ -261,6 +264,8 @@ def results_for(tracks: list[Track], cache: Cache, config=None) -> dict[str, dic
             o = r.get("origin") or {}
             if o.get("country") == "JP" and o.get("language") == "zho" and o.get("clues"):  # saved before kanji titles were understood
                 r = r | {"origin": combine([Clue(**c) for c in o["clues"]]).to_dict()}
+            if r.get("origin") is not None:
+                r = r | {"origin": origin_with(r["origin"], lyrics.get(t.key) or {}, asked.get(t.key) or {})}
             if buckets is not None and "genre_inputs" in r:
                 r = r | bucketing(r["genre_inputs"], r.get("bucket_year", 0), buckets, config, t)
             if config is not None:
@@ -272,7 +277,10 @@ def results_for(tracks: list[Track], cache: Cache, config=None) -> dict[str, dic
 def final_origin(result: dict, vibe: dict | None) -> Origin:
     o = Origin(**{k: v for k, v in result["origin"].items() if k in Origin.__dataclass_fields__})
     if vibe and o.needs_ai and (vibe.get("country") or vibe.get("language")):
+        best = o.language, o.language_from
         o = apply_ai(o, vibe.get("country", ""), vibe.get("language", ""))
+        if best[1] in ("lyrics", "title", "musicbrainz", "ai", "you"):  # better evidence than the vibes guess
+            o.language, o.language_from = best
     return o
 
 

@@ -79,6 +79,7 @@ discogs_interval = 1.1       # Discogs allows 60/minute with a personal token
 lastfm_interval = 0.25
 deezer_interval = 0.11       # Deezer allows 50 requests per 5 seconds
 spotify_interval = 0.35
+lrclib_interval = 0.35       # lyrics, only to tell the language; it asks for a gentle pace
 soundcloud_interval = 0.65
 itunes_interval = 3.1        # iTunes Search allows about 20 per minute
 timeout = 20.0

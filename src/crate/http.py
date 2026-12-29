@@ -38,6 +38,7 @@ class Http:
             "ws.audioscrobbler.com": float(lk.get("lastfm_interval", 0.25)),
             "api.deezer.com": float(lk.get("deezer_interval", 0.15)),
             "itunes.apple.com": float(lk.get("itunes_interval", 3.1)),
+            "lrclib.net": float(lk.get("lrclib_interval", 0.35)),
             "api.spotify.com": float(lk.get("spotify_interval", 0.35)),
             "api.soundcloud.com": float(lk.get("soundcloud_interval", 0.65)),  # about 100 a minute
         }

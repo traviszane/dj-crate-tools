@@ -284,7 +284,7 @@ class App:
                         styles=r.get("genre_tags", []), year=r.get("bucket_year") or t.year or 0,
                         tags=plan["tags"], changes=plan["set"],
                         kept={k: list(v) for k, v in plan["kept"].items()},
-                        country=o.get("country", ""), language=o.get("language", ""),
+                        country=o.get("country", ""), language=o.get("language", ""), language_from=o.get("language_from", ""),
                         origin_confidence=o.get("confidence", ""), candidates=r.get("candidates", {}),
                         found_as=r.get("found_as", ""), tag_fix=plan.get("fix"),
                         skip=bool(plan.get("skipped")), unmapped=r.get("unmapped", []),
@@ -451,7 +451,19 @@ def _job_tag(app: App, config, cache, limit, step, stop):
     app.job["message"] = "Looking up new or changed tracks (MusicBrainz allows 1 request/second)..."
     done = process(queue_order(tracks), config, cache, Http(config, cache), limit=limit,
                    log=lambda *a: None, on_step=step, should_stop=stop)
-    return {"looked_up": len(done)}
+    out = {"looked_up": len(done)}
+    if done and not stop():  # new songs get their language right away
+        out["languages"] = _job_languages(app, config, cache, None, step, stop)
+    return out
+
+
+def _job_languages(app: App, config, cache, limit, step, stop):
+    from .language import run
+    from .tagger import results_for
+
+    tracks = app.tracks(config, cache)
+    return run(tracks, results_for(tracks, cache, config), config, cache, on_step=step, should_stop=stop,
+               say=lambda text: app.job.update(message=text, done=0, total=0))
 
 
 def _job_audit(app: App, config, cache, limit, step, stop):
@@ -539,7 +551,7 @@ def _job_discover(app: App, config, cache, limit, step, stop):
             "problems": [s["error"] for s in out["sources"].values() if s["error"]]}
 
 
-JOBS = {"discover": _job_discover, "tag": _job_tag, "audit": _job_audit, "vibes": _job_vibes, "suggest": _job_suggest, "roles": _job_roles, "playlists": _job_playlists, "rescan": _job_rescan, "beatkey": _job_beatkey}
+JOBS = {"languages": _job_languages, "discover": _job_discover, "tag": _job_tag, "audit": _job_audit, "vibes": _job_vibes, "suggest": _job_suggest, "roles": _job_roles, "playlists": _job_playlists, "rescan": _job_rescan, "beatkey": _job_beatkey}
 
 
 def add_to_buckets(path: Path, genre: str, bucket: str | None, ignore: bool = False) -> None:

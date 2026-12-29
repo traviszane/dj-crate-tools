@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "languages",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["tracks"],
+  "properties": {
+    "tracks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "language", "sure"],
+        "properties": {
+          "id": {"type": "integer"},
+          "language": {"type": "string"},
+          "sure": {"type": "string", "enum": ["know", "likely", "guess"]}
+        }
+      }
+    }
+  }
+}
