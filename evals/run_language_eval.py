@@ -11,8 +11,11 @@ from collections import Counter
 from crate.cache import open_cache
 from crate.config import load_config
 from crate.library import load_library
+from crate.language import settled
 from crate.listen import NS, listen_all, verdict
 from crate.tagger import results_for
+from crate.tongue import NS as TOLD
+from crate.tongue import tell_all
 
 p = argparse.ArgumentParser()
 p.add_argument("--songs", type=int, default=20, help="per group: English, other languages, no words")
@@ -42,3 +45,15 @@ for group, t in picked:
         print(f"{group}, heard {v or 'nothing'}: {t.artist} - {t.title}")
 for group in groups:
     print(f"{group:6}", {k: table[group, k] for k in ("right", "not sure", "wrong")})
+
+sung = [(results[t.key]["origin"]["language"], t) for g, t in picked if g != "zxx" and verdict(cache.get(NS, t.key) or {}) in ("other", "unclear")]
+if note := tell_all([t for _, t in sung], config, cache)["note"]:
+    print(note)
+else:
+    named: Counter = Counter()
+    for true, t in sung:
+        got = settled(verdict(cache.get(NS, t.key)), cache.get(TOLD, t.key) or {}, "")
+        named["right" if got == true else "not sure" if not got else "wrong"] += 1
+        if got != true:
+            print(f"{true}, named {got or 'nothing'}: {t.artist} - {t.title}")
+    print("Whisper on singing that isn't plain English:", dict(named))

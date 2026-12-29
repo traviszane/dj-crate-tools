@@ -69,6 +69,15 @@ Deezer has one. **Want** keeps it on a want list with store links; **Not for me*
 `crate app` (or `make app`) opens http://127.0.0.1:8770 in your browser. Nothing leaves your Mac
 and nothing is written until you confirm.
 
+**Languages by listening (optional):** on macOS 26 or later, OCDJ listens to songs with no lyrics online, using
+what macOS already has, to hear whether anyone sings and whether it's English. To also tell Spanish from
+Japanese and so on, add Whisper (574 MB, runs only on your Mac):
+
+```bash
+.venv/bin/pip install -e ".[whisper]"
+mkdir -p private/models && curl -L -o private/models/ggml-large-v3-turbo-q5_0.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin
+```
+
 **No Terminal needed after setup:** `crate service install` keeps the app running in the background
 from login (one launchd file, `~/Library/LaunchAgents/com.ocdj.crate.plist`; logs in
 `private/logs/app.log`). Then add http://127.0.0.1:8770 to your dock: Chrome ⋮ > Cast, save and

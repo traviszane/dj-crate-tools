@@ -102,6 +102,41 @@ def test_listening_beats_a_guess():
     assert best(ai("eng"), SILENT, lyrics={"language": "spa", "from": "lyrics"}) == ("spa", "lyrics")
 
 
+def test_whisper_settles_what_isnt_plain_english():
+    def best(heard, code, p, ai=None):
+        o = L.origin_with({}, {}, ai or {"language": "zxx", "sure": "guess"}, heard, {"v": 1, "language": code, "p": p, "eng": 0})
+        return o["language"], o["language_from"]
+
+    assert best(FOREIGN, "jpn", 0.9) == ("jpn", "heard") and best(FOREIGN, "eng", 0.9) == ("eng", "heard")
+    assert best(FOREIGN, "jpn", 0.4)[1] == "guess" and best(FOREIGN, "eng", 0.7)[1] == "guess"
+    assert best(FOREIGN, "eng", 0.7, {"language": "eng", "sure": "guess"}) == ("eng", "heard")  # it agrees with the AI
+    assert best(SILENT, "eng", 0.99) == ("zxx", "heard") and best(BITS, "eng", 0.99) == ("zxx", "heard")
+    korean = {"language": "kor", "sure": "know"}
+    assert best(ENGLISH, "eng", 0.95, korean) == ("eng", "heard") and best(ENGLISH, "kor", 0.7, korean) == ("kor", "heard")
+    assert best(BITS, "spa", 0.9, {"language": "spa", "sure": "guess"}) == ("spa", "heard")
+
+
+def test_whisper_hears_two_stretches_and_is_optional(config, cache, tmp_path, capsys):
+    import numpy as np
+
+    from crate import tongue
+
+    f = tmp_path / "song"
+    f.write_bytes(b"x")
+    starts, answers = [], [{"ja": 0.9, "en": 0.1}, {"ja": 0.5, "en": 0.5, "xx": 1}]
+
+    def decode(path, start, seconds, rate):
+        starts.append(start)
+        return np.zeros(rate * 10), rate
+
+    tracks = [track("a", path=str(f)), track("gone", path=str(tmp_path / "gone"))]
+    cache.set("heard", "a", ears() | {"at": 60})
+    assert "README" in tongue.tell_all(tracks, config, cache)["note"]  # no model file here
+    assert tongue.tell_all(tracks, config, cache, ask=lambda audio: answers.pop(0), decode=decode)["told"] == 1
+    assert starts == [60, 77] and cache.get(tongue.NS, "a") == {"v": 1, "language": "jpn", "p": 0.7, "eng": 0.3}
+    assert set(tongue.CODES.values()) <= set(L.LANGUAGE_NAMES)
+
+
 def test_listening_saves_numbers_never_words(config, cache, tmp_path):
     import json
 

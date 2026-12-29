@@ -21,6 +21,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest"]
+whisper = ["pywhispercpp>=1.5"]  # tells other languages apart; also needs the model file (README)
 
 [project.scripts]
 crate = "crate.cli:main"

@@ -23,6 +23,7 @@ from .library import Track
 from .language import AI_NS, origin_with
 from .language import NS as LYRICS_NS
 from .listen import NS as HEARD_NS
+from .tongue import NS as TOLD_NS
 from .origin import Clue, Origin, apply_ai, combine, gather_clues
 from .matching import fixed_tags, readings
 from .sources import deezer, discogs, itunes, lastfm, musicbrainz
@@ -253,7 +254,7 @@ def results_for(tracks: list[Track], cache: Cache, config=None) -> dict[str, dic
     """Saved results for unchanged tracks. With config, buckets are recomputed from the current
     buckets.toml and your review decisions are applied."""
     buckets = Buckets(config.settings("buckets")) if config is not None else None
-    lyrics, asked, heard = cache.all(LYRICS_NS), cache.all(AI_NS), cache.all(HEARD_NS)
+    lyrics, asked, heard, told = (cache.all(ns) for ns in (LYRICS_NS, AI_NS, HEARD_NS, TOLD_NS))
     out = {}
     for t in tracks:
         hit = cache.get("tag_state", t.key)
@@ -266,7 +267,7 @@ def results_for(tracks: list[Track], cache: Cache, config=None) -> dict[str, dic
             if o.get("country") == "JP" and o.get("language") == "zho" and o.get("clues"):  # saved before kanji titles were understood
                 r = r | {"origin": combine([Clue(**c) for c in o["clues"]]).to_dict()}
             if r.get("origin") is not None:
-                r = r | {"origin": origin_with(r["origin"], lyrics.get(t.key) or {}, asked.get(t.key) or {}, heard.get(t.key))}
+                r = r | {"origin": origin_with(r["origin"], lyrics.get(t.key) or {}, asked.get(t.key) or {}, heard.get(t.key), told.get(t.key))}
             if buckets is not None and "genre_inputs" in r:
                 r = r | bucketing(r["genre_inputs"], r.get("bucket_year", 0), buckets, config, t)
             if config is not None:
