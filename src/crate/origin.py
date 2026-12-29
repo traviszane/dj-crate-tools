@@ -44,7 +44,7 @@ LANGUAGE_NAMES = {
     "cat": "catalan", "pcm": "pidgin", "lin": "lingala", "twi": "twi", "hau": "hausa", "wol": "wolof", "bam": "bambara", "sot": "sotho",
     "tsn": "tswana", "amh": "amharic", "kea": "cape-verdean-creole", "hat": "haitian-creole", "lat": "latin", "isl": "icelandic",
     "gle": "irish", "hrv": "croatian", "srp": "serbian", "bul": "bulgarian", "slk": "slovak", "slv": "slovenian", "est": "estonian",
-    "kat": "georgian", "ben": "bengali", "tam": "tamil", "tel": "telugu", "mon": "mongolian", "eus": "basque", "glg": "galician", "dua": "duala", "nus": "nuer", "gur": "frafra", "nan": "taiwanese-hokkien", "ami": "amis",
+    "kat": "georgian", "ben": "bengali", "tam": "tamil", "tel": "telugu", "mon": "mongolian", "eus": "basque", "glg": "galician", "dua": "duala", "nus": "nuer", "gur": "frafra", "nan": "taiwanese-hokkien", "ami": "amis", "pwn": "paiwan", "tsu": "tsou",
     "zxx": "instrumental", "mul": "multilingual",
 }
 # How people name where music is from: (countries, languages it is sung in). "Japanese house" means either.
